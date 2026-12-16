@@ -8,7 +8,7 @@ export const connected = () => !!cfg().refresh;
 export function setApp(id, secret) { const c = cfg(); c.id = String(id).trim(); c.secret = String(secret).trim(); save(c); }
 export function authorize() {
   const c = cfg();
-  location.href = `https://www.strava.com/oauth/authorize?client_id=${encodeURIComponent(c.id)}&redirect_uri=${encodeURIComponent(redirect())}&response_type=code&approval_prompt=auto&scope=activity:write,read`;
+  location.href = `https://www.strava.com/oauth/authorize?client_id=${encodeURIComponent(c.id)}&redirect_uri=${encodeURIComponent(redirect())}&response_type=code&approval_prompt=auto&scope=activity:write,activity:read_all,read`;
 }
 async function tokenCall(params) {
   const r = await fetch('https://www.strava.com/oauth/token', { method: 'POST', body: new URLSearchParams(params) });
@@ -23,7 +23,7 @@ export async function handleRedirect() {
   if (!code && !err) return null;
   history.replaceState(null, '', redirect());
   if (err) return { error: 'Strava nekade åtkomst (' + err + ')' };
-  const c = cfg();
+  const c = cfg(); c.scope = u.searchParams.get('scope') || ''; save(c);
   try { const n = await tokenCall({ client_id: c.id, client_secret: c.secret, code, grant_type: 'authorization_code' }); return { ok: true, name: n.athlete }; }
   catch (e) { return { error: e.message }; }
 }
@@ -48,5 +48,17 @@ export async function upload(xml, name, description) {
     if (sj.error) throw new Error(sj.error);
   }
   return { url: null };
+}
+export const canRead = () => /activity:read/.test(cfg().scope || '');
+// Hämta aktiviteter (alla sporter) efter en viss tid, max ~300 st.
+export async function activities(afterSec) {
+  const t = await token(), all = [];
+  for (let page = 1; page <= 3; page++) {
+    const r = await fetch(`https://www.strava.com/api/v3/athlete/activities?after=${afterSec}&per_page=100&page=${page}`, { headers: { Authorization: 'Bearer ' + t } });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error((j && j.message) || ('HTTP ' + r.status));
+    all.push(...j); if (j.length < 100) break;
+  }
+  return all;
 }
 export function disconnect() { const c = cfg(); delete c.access; delete c.refresh; delete c.exp; save(c); }

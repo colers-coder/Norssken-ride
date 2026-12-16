@@ -51,6 +51,7 @@ button.pri{background:linear-gradient(90deg,#14c7b8,#c03cff);border:none;font-we
 .profbtn.cur{border-color:#3ff2e0}
 .profbtn.add .av{background:rgba(255,255,255,.12);color:#fff}
 .proftab{width:100%;border-collapse:collapse;margin:10px 0}.proftab td{padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.08);vertical-align:middle}
+.filebtn span{display:inline-block;border:1px solid rgba(63,242,224,.5);background:rgba(10,20,50,.85);border-radius:10px;padding:9px 14px;cursor:pointer}
 button.dang{border-color:#ff5a7a;color:#ff9fb2}
 .overlay{position:fixed;inset:0;background:rgba(4,6,18,.72);display:flex;align-items:flex-start;justify-content:center;z-index:10;overflow:auto;padding:20px;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .card{margin:auto;background:rgba(12,19,48,.94);border:1px solid rgba(63,242,224,.3);border-radius:18px;padding:22px;max-width:880px;width:100%;box-shadow:0 0 60px rgba(192,60,255,.15)}
@@ -196,6 +197,9 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
   <h2>Strava</h2>
   <div id="strava" class="st"></div>
 
+  <h2>Klockor (Garmin / Apple Watch)</h2>
+  <div id="watch" class="st"></div>
+
   <h2>Historik</h2>
   <div id="hist" class="st">Inga åkturer än.</div>
   <h2>Form och FTP</h2>
@@ -242,11 +246,14 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
   <h1>BRA JOBBAT</h1>
   <div id="sumtxt"></div>
   <div class="row" style="margin-top:16px">
-   <button class="pri" id="bTcx">⬇ Ladda ner .TCX (Strava / Garmin)</button>
    <button id="bStrava" class="pri">🟧 Ladda upp till Strava</button>
+   <button class="pri" id="bFit">⌚ Fil till Garmin Connect (.FIT)</button>
+   <button id="bTcx">⬇ .TCX</button>
    <button id="bBack">Till start</button>
+   <button id="bDiscard" class="dang">🗑 Släng passet</button>
   </div>
   <p class="st" id="stravaRes">Du kan också ladda ner filen och ladda upp den på strava.com → Ladda upp aktivitet → Fil.</p>
+  <p class="st"><b>Till Garmin:</b> öppna connect.garmin.com på datorn → molnikonen/＋ → Importera data → välj .FIT-filen. Då räknas passet in i klockans träningsbelastning. <b>Till Apple Watch:</b> slå på Hälsa i Garmin Connect-appen (eller Strava-appen) på iPhone, så kommer passet in i Hälsa och Fitness.</p>
  </div>
 </div>
 

@@ -44,7 +44,12 @@ async function hashPin(id, pin) {
 }
 const slug = n => n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'anv';
 
-function switchTo(id) { rset(ACTIVE, id); sessionStorage.setItem('nr_chosen', '1'); location.reload(); }
+let resolveReady; export const ready = new Promise(r => (resolveReady = r));
+function switchTo(id) {
+  sessionStorage.setItem('nr_chosen', '1');
+  if (id === activeId) { hide(); resolveReady(); return; }
+  rset(ACTIVE, id); location.reload();
+}
 
 // ---------- UI ----------
 const $ = id => document.getElementById(id);
@@ -150,5 +155,6 @@ bar();
 
 // Fråga vem som cyklar när appen öppnas, om det finns fler än ett konto.
 const fromStrava = /[?&](code|error)=/.test(location.search);
-if (profiles.length > 1 && !sessionStorage.getItem('nr_chosen') && !fromStrava) show(pickView);
-else sessionStorage.setItem('nr_chosen', '1');
+// Välj användare innan världen byggs (en gång per gång appen öppnas).
+if (!sessionStorage.getItem('nr_chosen') && !fromStrava) show(pickView);
+else { sessionStorage.setItem('nr_chosen', '1'); resolveReady(); }

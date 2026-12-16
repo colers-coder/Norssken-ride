@@ -6,6 +6,7 @@ import { NOSLEEP_MP4 } from './nosleep-media.js';
 import { PLAN } from './plan.js';
 import * as Strava from './strava.js';
 import * as A from './audio.js';
+import * as Sync from './sync.js';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -284,12 +285,13 @@ const sim = { on: false, w: 150 };
 const ride = { on: false, paused: false, t: 0, wk: null, segs: null, segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, draft: false };
 let lastGrade = null, lastGradeT = 0, lastErgT = 0;
 
+let pbSnap = null, lastHistKey = null, lastStats = null;
 function startRide(w, resume) {
   if (B.status !== 'ok' && !sim.on) { pendingWk = w; pendingResume = resume || null; $('nobike').classList.remove('hidden'); return; }
   keepAwake(); A.initAudio();
   player.mass = S.kg + 9; player.d = 0.5; player.s = 0.5; player.v = 0; world._cam = null;
   Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, brickToast: false, beepIdx: -1, tiz: [0, 0, 0, 0, 0, 0], hrOff: 0, hrCtlT: 0 });
-  minBuf = []; lastGrade = null;
+  minBuf = []; lastGrade = null; pbSnap = { pb: JSON.stringify(PB), pbt: JSON.stringify(PBT) };
   if (resume) {
     const k = resume, rc = k.rec;
     ride.rec = rc.ts.map((t, i) => ({ ts: k.ts0 + t * 1000, p: rc.p[i], c: rc.c[i], hr: rc.hr[i], d: rc.d[i], alt: rc.alt[i] }));
@@ -354,7 +356,8 @@ function endRide() {
    ${ride.tiz.slice(1).some(x => x) ? '<h2>Tid i pulszoner</h2><table><tr>' + [1, 2, 3, 4, 5].map(z => `<td style="color:${HRZC[z]}">Z${z}<br><b>${fmt(ride.tiz[z])}</b></td>`).join('') + '</tr></table>' : ''}
    <p class="st">Ironman-prognos cykel: ${Math.round(imW)} W på plan väg ≈ ${imH.toFixed(1)} h för 180 km (grov uppskattning).</p>`;
   const h = JSON.parse(localStorage.getItem('nr_hist') || '[]');
-  h.push({ date: new Date().toLocaleDateString('sv-SE'), name: ride.wk.name, route: R.ROUTE.name, sec: r.length, km: km.toFixed(1), avg: Math.round(avg), np: Math.round(np), tss, ftp: S.ftp });
+  lastHistKey = Math.round(r[0].ts / 60000); lastStats = { np: Math.round(np), tss, ifac: IF, ftp: S.ftp, kj };
+  h.push({ key: lastHistKey, sport: 'ride', date: new Date().toLocaleDateString('sv-SE'), name: ride.wk.name, route: R.ROUTE.name, sec: r.length, km: km.toFixed(1), avg: Math.round(avg), np: Math.round(np), tss, ftp: S.ftp });
   localStorage.setItem('nr_hist', JSON.stringify(h));
   lastSummary = { name: `${ride.wk.name} – ${R.ROUTE.name}`, desc: `NORRSKEN Ride · ${km.toFixed(1)} km · NP ${Math.round(np)} W · TSS ${tss}${ride.segRes.filter(x => x.pb).length ? ' · ' + ride.segRes.filter(x => x.pb).map(x => '🥇 ' + x.name + ' ' + fmt(x.t)).join(', ') : ''}` };
   $('bStrava').disabled = false; $('bStrava').textContent = '🟧 Ladda upp till Strava';
@@ -586,6 +589,26 @@ function downloadTCX() {
   a.download = `norrsken-${new Date(r[0].ts).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.tcx`; a.click();
 }
 $('bTcx').onclick = downloadTCX;
+function downloadFIT() {
+  const r = ride.rec, bytes = Sync.buildFIT(r, lastStats || { np: 0, tss: 0, ifac: 0, ftp: S.ftp, kj: 0 }); if (!bytes) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+  a.download = `norrsken-${new Date(r[0].ts).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.fit`; a.click();
+}
+$('bFit').onclick = downloadFIT;
+// Släng ett testpass: bort ur historiken och personbästa återställs
+$('bDiscard').onclick = () => {
+  if (!confirm('Släng det här passet? Det tas bort ur historiken och eventuella nya personbästa räknas inte.')) return;
+  const h = JSON.parse(localStorage.getItem('nr_hist') || '[]').filter(x => x.key !== lastHistKey);
+  localStorage.setItem('nr_hist', JSON.stringify(h));
+  if (pbSnap) {
+    for (const k of Object.keys(PB)) delete PB[k]; Object.assign(PB, JSON.parse(pbSnap.pb));
+    for (const k of Object.keys(PBT)) delete PBT[k]; Object.assign(PBT, JSON.parse(pbSnap.pbt));
+    localStorage.setItem('nr_pb', JSON.stringify(PB)); try { localStorage.setItem('nr_pbtrace', JSON.stringify(PBT)); } catch (e) { }
+  }
+  const up = $('bStrava').textContent.startsWith('✓');
+  $('sum').classList.add('hidden'); $('start').classList.remove('hidden'); renderList();
+  toast(up ? 'Passet är slängt här. Det finns kvar på Strava, ta bort det där om du vill.' : 'Passet är slängt och sparades inte.');
+};
 let lastSummary = null;
 async function uploadStrava() {
   const out = $('stravaRes'), btn = $('bStrava');
@@ -710,6 +733,32 @@ function renderStrava() {
    <div class="row"><input id="stId" placeholder="Client ID" value="${c.id || ''}" inputmode="numeric"><input id="stSec" placeholder="Client Secret" value="${c.secret || ''}" type="password"><button class="pri" id="stGo">Koppla Strava</button></div>`;
   $('stGo').onclick = () => { const id = $('stId').value, sec = $('stSec').value; if (!id || !sec) return toast('Fyll i både Client ID och Client Secret'); Strava.setApp(id, sec); Strava.authorize(); };
 }
+function renderWatch() {
+  const el = $('watch');
+  const st = !Strava.connected() ? '<p>Koppla Strava ovan först, så kan appen hämta passen automatiskt från Garmin och Apple Watch.</p>'
+    : Strava.canRead() ? '<button class="pri" id="wStrava">⟳ Hämta pass från Strava</button>'
+    : '<button class="pri" id="wReauth">Ge appen lov att läsa dina Strava-pass</button> <span>(en gång, Strava frågar om lov)</span>';
+  el.innerHTML = `<p>Låt Garmin och Apple Watch synka till Strava, så hämtar appen dina löp-, sim- och cykelpass därifrån. De räknas in i kondition och trötthet nedan.</p>
+   <div class="row">${st}<label class="filebtn"><input type="file" id="wFile" accept=".fit,.tcx,.gpx" multiple hidden><span>📂 Importera fil (.fit/.tcx/.gpx)</span></label></div>
+   <p id="wRes"></p>`;
+  if ($('wReauth')) $('wReauth').onclick = () => Strava.authorize();
+  if ($('wStrava')) $('wStrava').onclick = importStrava;
+  $('wFile').onchange = async e => {
+    let n = 0, errs = [];
+    for (const f of e.target.files) { try { n += Sync.mergeIntoHistory(await Sync.parseFile(f), S, 'fil'); } catch (er) { errs.push(errTxt(er)); } }
+    renderList(); $('wRes').textContent = `${n} nya pass importerade.` + (errs.length ? ' Fel: ' + errs.join('; ') : '');
+  };
+}
+async function importStrava() {
+  const out = $('wRes'), btn = $('wStrava'); btn.disabled = true; btn.textContent = 'Hämtar …';
+  try {
+    const last = +(localStorage.getItem('nr_hist_sync') || 0), after = last ? last - 2 * 86400 : Math.floor(Date.now() / 1000) - 90 * 86400;
+    const acts = await Strava.activities(after);
+    const n = Sync.mergeIntoHistory(acts.map(Sync.fromStrava), S, 'strava');
+    localStorage.setItem('nr_hist_sync', String(Math.floor(Date.now() / 1000)));
+    renderList(); $('wRes').textContent = `Klart: ${n} nya pass av ${acts.length} från Strava.`;
+  } catch (e) { out.textContent = 'Kunde inte hämta från Strava: ' + errTxt(e); btn.disabled = false; btn.textContent = '⟳ Hämta pass från Strava'; }
+}
 function renderForm() {
   const h = JSON.parse(localStorage.getItem('nr_hist') || '[]'), c = $('formc');
   const D = Math.min(2, devicePixelRatio || 1); c.width = c.clientWidth * D; c.height = c.clientHeight * D;
@@ -727,10 +776,10 @@ function renderForm() {
   const ftps = h.filter(r => r.ftp); x.fillStyle = '#ffd84f'; x.font = `${11 * D}px system-ui`;
   let lastF = 0; ftps.forEach(r => { const i = day(r.date) - (today - N); if (i >= 0 && r.ftp !== lastF) { x.fillText(r.ftp + ' W', Math.min(w - 40 * D, X(i)), 12 * D); lastF = r.ftp; } });
   const tsb = F[N];
-  $('formtxt').innerHTML = `<span style="color:#4fa8ff">■ Kondition (CTL) ${C[N].toFixed(0)}</span> · <span style="color:#ff4fd8">■ Trötthet (ATL) ${Aa[N].toFixed(0)}</span> · <span style="color:${tsb >= 0 ? '#7dff6a' : '#ff8a8a'}">■ Form (TSB) ${tsb.toFixed(0)}</span> · <span style="color:#ffd84f">FTP ${S.ftp} W</span><br>Senaste 90 dagarna, bara cykelpass i appen. Form över 0 = utvilad, under −20 = tungt belastad.`;
+  $('formtxt').innerHTML = `<span style="color:#4fa8ff">■ Kondition (CTL) ${C[N].toFixed(0)}</span> · <span style="color:#ff4fd8">■ Trötthet (ATL) ${Aa[N].toFixed(0)}</span> · <span style="color:${tsb >= 0 ? '#7dff6a' : '#ff8a8a'}">■ Form (TSB) ${tsb.toFixed(0)}</span> · <span style="color:#ffd84f">FTP ${S.ftp} W</span><br>Senaste 90 dagarna, cykelpass i appen plus pass du hämtat från klockan. Form över 0 = utvilad, under −20 = tungt belastad.`;
 }
 function renderList() {
-  renderResume(); renderToday(); renderStrava(); setTimeout(renderForm, 50);
+  renderResume(); renderToday(); renderStrava(); renderWatch(); setTimeout(renderForm, 50);
   const g = $('wklist'); g.innerHTML = '';
   allWorkouts().forEach(w => {
     const d = document.createElement('div'); d.className = 'wk';
@@ -740,7 +789,7 @@ function renderList() {
     const c = d.querySelector('canvas'); requestAnimationFrame(() => { c.width = c.clientWidth * 2; c.height = c.clientHeight * 2; if (w.free) drawProfile(c); else drawSegs(c, w.segs(), -1); });
   });
   const h = JSON.parse(localStorage.getItem('nr_hist') || '[]');
-  if (h.length) $('hist').innerHTML = '<table><tr><th>Datum</th><th>Åktur</th><th>Tid</th><th>km</th><th>Snitt W</th><th>NP</th><th>TSS</th></tr>' + h.slice(-12).reverse().map(r => `<tr><td>${r.date}</td><td>${r.name}</td><td>${fmt(r.sec)}</td><td>${r.km}</td><td>${r.avg}</td><td>${r.np}</td><td>${r.tss}</td></tr>`).join('') + '</table>';
+  if (h.length) $('hist').innerHTML = '<table><tr><th>Datum</th><th>Åktur</th><th>Tid</th><th>km</th><th>Snitt W</th><th>NP</th><th>TSS</th></tr>' + h.slice(-12).reverse().map(r => `<tr><td>${r.date}</td><td>${Sync.SPORT_ICON[r.sport || 'ride'] || ''} ${String(r.name).replace(/[<>&]/g, '')}${r.src ? ' <small style="opacity:.6">' + r.src + '</small>' : ''}</td><td>${fmt(r.sec)}</td><td>${r.km}</td><td>${r.avg}</td><td>${r.np}</td><td>${r.tss}</td></tr>`).join('') + '</table>';
   const pbs = R.SEGMENTS.filter(s => PB[pbKey(s)]).map(s => `${s.icon} ${s.name} ${fmt(PB[pbKey(s)])}`).join(' · ');
   if (pbs) $('hist').insertAdjacentHTML('beforeend', `<p>Personbästa: ${pbs}</p>`);
 }
@@ -791,6 +840,8 @@ function loop() {
 // ---------- start ----------
 (async () => {
   resize();
+  $('ltxt').textContent = 'Välj användare …';
+  await Prof.ready;
   await world.build((name, f) => { $('ltxt').textContent = 'Bygger världen: ' + name + ' …'; $('lbar').style.width = Math.round(f * 100) + '%'; });
   $('loader').classList.add('hidden'); $('start').classList.remove('hidden');
   placeBots(true); renderList();
