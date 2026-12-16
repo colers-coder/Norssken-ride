@@ -2,7 +2,9 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#060a1a">
 <title>NORRSKEN Ride</title>
 <style>
 :root{--cy:#3ff2e0;--mg:#ff4fd8;--gr:#7dff6a;--yl:#ffd84f;--bg:#060a1a;--pn:rgba(10,16,40,.78)}
@@ -43,6 +45,47 @@ table{width:100%;border-collapse:collapse;font-size:13px}
 td,th{padding:5px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
 .hidden{display:none!important}
 #simbox{position:fixed;left:12px;top:110px;background:var(--pn);padding:10px;border-radius:12px;font-size:13px}
+body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.hud{padding-top:max(12px,env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+#bottom{bottom:max(12px,env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right))}
+/* Mobil stående */
+@media (max-width:700px){
+ .hud{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px;padding-top:max(8px,env(safe-area-inset-top))}
+ .tile{min-width:0;padding:5px 4px;border-radius:10px}
+ .tile .v{font-size:24px}.tile .l{font-size:9px}.tile .s{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .tile.big{grid-column:1/-1}.tile.big .v{font-size:64px}
+ #ctrl{top:auto;right:8px;left:8px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 124px);flex-direction:row;justify-content:center;flex-wrap:wrap;gap:6px}
+ #ctrl{flex-wrap:nowrap}#ctrl button{padding:10px 6px;font-size:13px;flex:1;white-space:nowrap}
+ #bFs{display:none}
+ #wkbar{height:56px}#profile{height:36px}
+ #bottom{left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom))}
+ #simbox{top:auto;left:8px;right:8px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 172px);text-align:center;padding:6px}
+ #simbox small{display:none}
+ #simbox input{width:100%}
+ #msg{font-size:26px;width:90%}
+ .overlay{padding:10px;padding-top:max(10px,env(safe-area-inset-top));align-items:flex-start}
+ .card{padding:16px;border-radius:14px} h1{font-size:28px}
+ .row button{flex:1 1 100%;padding:14px;font-size:16px}
+ .grid{grid-template-columns:1fr}
+ input[type=number]{width:72px;font-size:16px}
+ table{font-size:12px}
+}
+/* Mobil liggande (på styret) */
+@media (max-height:500px) and (orientation:landscape){
+ .hud{display:flex;flex-wrap:nowrap;gap:5px;padding:6px max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left))}
+ .tile{min-width:0;flex:1;padding:4px 4px;border-radius:10px}
+ .tile .v{font-size:22px}.tile .l{font-size:9px}.tile .s{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .tile.big{flex:1.6}.tile.big .v{font-size:38px}
+ #ctrl{top:auto;bottom:calc(max(6px,env(safe-area-inset-bottom)) + 84px);right:max(8px,env(safe-area-inset-right));flex-direction:column;gap:4px}
+ #ctrl button{padding:6px 10px;font-size:12px}
+ #bFs{display:none}
+ #wkbar{height:44px;margin-bottom:4px}#profile{height:28px}
+ #bottom{bottom:max(6px,env(safe-area-inset-bottom))}
+ #simbox{top:auto;bottom:90px;left:max(8px,env(safe-area-inset-left));font-size:11px;padding:6px}
+ #msg{font-size:24px}
+ .overlay{align-items:flex-start;padding:8px max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left))}
+ .card{padding:14px} h1{font-size:26px} h2{margin:12px 0 6px}
+}
 </style>
 </head>
 <body>
@@ -63,7 +106,7 @@ td,th{padding:5px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
   <button id="bFs">⛶ Helskärm</button>
   <button id="bErgUp" title="Höj ERG / svårighet">＋ 5%</button>
   <button id="bErgDn" title="Sänk ERG / svårighet">－ 5%</button>
-  <button id="bSkip" class="hidden">⏭ Nästa intervall</button>
+  <button id="bSkip" class="hidden">⏭ Nästa</button>
   <button id="bEnd">■ Avsluta</button>
 </div>
 <div id="simbox" class="hidden">Simulator: <b id="simw">150</b> W<br><input id="simr" type="range" min="0" max="500" value="150"><br><small>Pil upp/ner ändrar watt</small></div>
@@ -115,6 +158,7 @@ td,th{padding:5px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
 
 <script>
 "use strict";
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
 // ---------- inställningar ----------
 const S = Object.assign({ftp:200,kg:75,impct:70}, JSON.parse(localStorage.getItem('nr_settings')||'{}'));
 const $ = id => document.getElementById(id);
@@ -177,11 +221,11 @@ const FTMS=0x1826, IBD=0x2ad2, CP=0x2ad9, FEAT=0x2acc, RESR=0x2ad6, HRS=0x180d, 
 function setConn(t,ok){ $('conn').innerHTML=`<span class="${ok?'ok':'bad'}">${t}</span>`; }
 let cpQueue=Promise.resolve();
 function cpWrite(bytes){ if(!dev.cp) return Promise.resolve();
-  cpQueue=cpQueue.then(()=>dev.cp.writeValueWithResponse(new Uint8Array(bytes))).catch(e=>console.warn('CP',e));
+  cpQueue=cpQueue.then(()=>(dev.cp.writeValueWithResponse?dev.cp.writeValueWithResponse(new Uint8Array(bytes)):dev.cp.writeValue(new Uint8Array(bytes)))).catch(e=>console.warn('CP',e));
   return cpQueue; }
 
 $('bBike').onclick=async()=>{
-  if(!navigator.bluetooth){ setConn('Den här webbläsaren saknar Web Bluetooth. Använd Chrome eller Edge på Windows.',false); return; }
+  if(!navigator.bluetooth){ setConn(IOS?'Safari på iPhone kan inte använda Bluetooth för webbsidor. Öppna adressen i appen <a style="color:var(--cy)" href="https://apps.apple.com/app/id1492822055">Bluefy</a> i stället.':'Den här webbläsaren saknar Web Bluetooth. Använd Chrome eller Edge på datorn.',false); return; }
   try{
     const device=await navigator.bluetooth.requestDevice({filters:[{services:[FTMS]}],optionalServices:[HRS]});
     device.addEventListener('gattserverdisconnected',()=>{setConn('Cykeln kopplades bort.',false); dev.cp=null; toast('Cykeln tappade anslutningen');});
@@ -237,6 +281,7 @@ function startRide(w){
   $('simbox').classList.toggle('hidden',!st.sim);
   $('wkbar').style.display = w.free?'none':'block';
   $('bSkip').classList.toggle('hidden',!!w.free);
+  resize();
   if(st.segs) applyTarget(true);
   requestWake(); toast(st.segs&&st.segs[0][3]?.txt||w.name);
 }
@@ -331,7 +376,7 @@ const cv=$('world'), cx=cv.getContext('2d');
 let Wd=0,Hd=0,DPR=1;
 function resize(){ DPR=Math.min(2,devicePixelRatio||1); Wd=innerWidth; Hd=innerHeight; cv.width=Wd*DPR; cv.height=Hd*DPR; cx.setTransform(DPR,0,0,DPR,0,0);
   ['wkbar','profile'].forEach(id=>{const c=$(id); c.width=c.clientWidth*DPR; c.height=c.clientHeight*DPR;}); }
-addEventListener('resize',resize);
+addEventListener('resize',resize); addEventListener('orientationchange',()=>setTimeout(resize,300));
 const stars=[...Array(220)].map(()=>[Math.random(),Math.random()*.55,Math.random()*1.5+.3,Math.random()*6]);
 const peaks=[...Array(3)].map((_,k)=>[...Array(40)].map((_,i)=>.5+.5*Math.sin(i*1.7+k*3)*Math.cos(i*.6+k)+Math.random()*.3));
 
@@ -376,7 +421,7 @@ function draw(now){
     const gd=st.ghostD - st.d; if(gd>a.z-SEG && gd<=a.z && gd>1){ const h=a.w*.55; cx.globalAlpha=.75; drawRider(a.sx+a.w*.35,a.sy,h,'#ff4fd8',T*3); cx.globalAlpha=1; }
   }
   // egen cyklist
-  drawRider(Wd/2, Hd*.78, Hd*.15, '#3ff2e0', st.t*st.cad/60*TAU);
+  drawRider(Wd/2, Hd*(Wd<700?.70:.78), Math.min(Hd*.15,Wd*.28), '#3ff2e0', st.t*st.cad/60*TAU);
 }
 function quad(x1,y1,w1,x2,y2,w2,c){ cx.fillStyle=c; cx.beginPath(); cx.moveTo(x1-w1,y1); cx.lineTo(x2-w2,y2); cx.lineTo(x2+w2,y2); cx.lineTo(x1+w1,y1); cx.closePath(); cx.fill(); }
 function drawRider(x,y,h,c,ph){
@@ -434,7 +479,8 @@ function loop(now){
 }
 async function requestWake(){ try{ await navigator.wakeLock?.request('screen'); }catch(e){} }
 
-resize(); renderList(); requestAnimationFrame(loop);
+resize(); renderList(); if(IOS&&!navigator.bluetooth) setConn('På iPhone: öppna sidan i appen <a style="color:var(--cy)" href="https://apps.apple.com/app/id1492822055">Bluefy</a> för att kunna ansluta cykeln. Simulatorn fungerar här.',false);
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>
