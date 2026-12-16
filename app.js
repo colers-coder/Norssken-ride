@@ -18,7 +18,7 @@ const LOG = [];
 function log(t) { LOG.push(new Date().toLocaleTimeString('sv-SE') + ' ' + t); if (LOG.length > 10) LOG.shift(); const d = $('dbg'); if (d) d.textContent = LOG.join('\n'); console.log(t); }
 
 // ---------- inställningar ----------
-const S = Object.assign({ ftp: 200, kg: 75, impct: 70, carbs: 80, ctrl: 'off', spdsrc: 'virt', quality: 'high', stravaAuto: false }, JSON.parse(localStorage.getItem('nr_settings') || '{}'));
+const S = Object.assign({ ftp: 200, kg: 75, impct: 70, carbs: 80, ctrl: 'all', spdsrc: 'virt', quality: 'high', stravaAuto: false }, JSON.parse(localStorage.getItem('nr_settings') || '{}'));
 const saveS = () => localStorage.setItem('nr_settings', JSON.stringify(S));
 ['ftp', 'kg', 'impct', 'carbs'].forEach(k => { $(k).value = S[k]; $(k).onchange = () => { S[k] = +$(k).value; saveS(); renderList(); }; });
 // bana
@@ -424,9 +424,13 @@ function step(dt) {
       applyTarget(true); A.beep(1046, 0.35, 0.25); const n = ride.segs[ride.segIdx]; toast(`${n[3]?.txt ? n[3].txt + ' · ' : ''}${Math.round(n[1] * S.ftp * ride.adj)} W i ${fmt(n[0])}`);
     } else if (s && s[1] !== s[2]) { ergAcc += dt; if (ergAcc > 3) { ergAcc = 0; applyTarget(false); } }
   } else if (B.cp && !sim.on && S.ctrl === 'all') { // fri åkning: skicka utjämnad lutning, sällan
-    let avg = 0; for (let k = 0; k <= 10; k++) avg += R.grade(player.s + k * 20); avg /= 11;
-    const g = Math.round(avg * 0.6 * ride.adj), t = now();
-    if (t - lastGradeT > 10000 && (lastGrade === null || Math.abs(g - lastGrade) >= 1)) {
+    // bara riktiga backar: lutningen delas in i lägen, och läget byts först när det har hållit i sig
+    let avg = 0; for (let k = -5; k <= 10; k++) avg += R.grade(player.s + k * 20); avg /= 16;
+    const band = avg < -2.5 ? -3 : avg < 2 ? 0 : avg < 4 ? 2.5 : avg < 6 ? 4.5 : 6.5;
+    if (band !== ride.bandCand) { ride.bandCand = band; ride.bandSince = ride.t; }
+    const g = Math.round(band * ride.adj * 10) / 10, t = now();
+    const stable = ride.t - ride.bandSince > 6 || lastGrade === null;
+    if (stable && g !== lastGrade && t - lastGradeT > 15000 || (lastGrade === null && t - lastGradeT > 2000)) {
       lastGradeT = t; lastGrade = g;
       if (B.feat.sim) setGrade(g);
       else if (B.feat.res) { const [mn, mx] = B.resRange; setResistance(mn + (mx - mn) * Math.max(0, Math.min(1, (g + 3) / 14))); }
