@@ -23,9 +23,19 @@ function unlock() {
 }
 // Webbläsare pausar ljudet tills man trycker: väck det vid varje tryck.
 ['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, () => { if (ctx) unlock(); }, { passive: true }));
+// Röst via webbläsarens talsyntes (engelska, djup och hård)
+let voice = null;
+function pickVoice() { const vs = speechSynthesis.getVoices(); voice = vs.find(v => /^en-US/.test(v.lang) && /male|daniel|fred|alex|aaron|guy/i.test(v.name)) || vs.find(v => /^en/.test(v.lang)) || null; }
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+export function say(text, opt = {}) {
+  if (!on || !window.speechSynthesis) return;
+  const u = new SpeechSynthesisUtterance(text + '!'); if (voice) u.voice = voice; u.lang = voice ? voice.lang : 'en-US';
+  u.pitch = opt.pitch ?? 0.45; u.rate = opt.rate ?? 0.85; u.volume = 1; speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
 export const state = () => ctx ? ctx.state : 'inte startat';
 export function initAudio() {
   unlock();
+  try { if (window.speechSynthesis && !ctx) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) { } // låser upp talet på iPhone
   if (ctx) return;
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   ctx = new AC(); master = ctx.createGain(); master.gain.value = on ? 0.9 : 0; master.connect(ctx.destination);

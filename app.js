@@ -265,11 +265,11 @@ function setBike(id) {
 // Cyklisterna: förebilder och finurliga gubbar. pass = när du kör om dem, by = när de kör om dig.
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const BOTS = [
-  { name: 'David Goggins', tag: '💀 Goggins', wkg: 3.5, col: 0x222222, pass: ['Du körde om David Goggins! Han ser glad ut, nu har han någon att jaga.', 'Goggins blir omkörd. Han skriver upp det i sin dagbok.'], by: ['David Goggins drar förbi. Han har inte ens börjat bli trött.', 'Goggins körde om dig. Hans blick säger: ett varv till.'] },
+  { name: 'David Goggins', tag: '💀 Goggins', shout: 'Stay hard', wkg: 3.5, col: 0x222222, pass: ['Du körde om David Goggins! Han ser glad ut, nu har han någon att jaga.', 'Goggins blir omkörd. Han skriver upp det i sin dagbok.'], by: ['David Goggins drar förbi. Han har inte ens börjat bli trött.', 'Goggins körde om dig. Hans blick säger: ett varv till.'] },
   { name: 'Andreas Almgren', tag: '🏃 Almgren', kind: 'run', vBase: 22, k: 0.05, col: 0xffd84f, pass: ['Du körde om Andreas Almgren! Fast han springer, så det är inte helt rättvist.', 'Almgren blir omkörd. Han spurtar nog ikapp på nästa varv.'], by: ['Andreas Almgren springer om dig! Till fots. I 22 km/h.', 'Almgren springer förbi med lätta steg. Han har inte ens en cykel.', 'Almgren sprang om dig. Det säger en del om farten idag.'] },
   { name: 'Johannes Høsflot Klæbo', tag: '⛷️ Klæbo', kind: 'ski', vBase: 27, k: 0.035, col: 0xd32f2f, acc: 0x0d47a1, pass: ['Du körde om Johannes Høsflot Klæbo! Han glömde nog valla rullskidorna.', 'Klæbo blir omkörd. Han sparar sig till spurten.'], by: ['Johannes Høsflot Klæbo stakar förbi på rullskidor!', 'Klæbo springer uppför på skidorna och drar ifrån.', 'Klæbo körde om dig. Ingen spurtar som han.'] },
   { name: 'Kristian Blummenfelt', tag: '🇳🇴 Blummenfelt', wkg: 4.36, cda: 0.25, bike: 'tt', col: 0xd32f2f, pass: ['Du körde om Kristian Blummenfelt?! Han måste ha punkterat.', 'Blummenfelt blir omkörd. Han höjer watten direkt.'], by: ['Kristian Blummenfelt dundrar förbi i 44 km/h på sin tempocykel.', 'Blummenfelt susar förbi i full Ironman-utrustning. Försök hänga på!', 'Det blåser till. Blummenfelt körde om dig i över 40 km/h.'] },
-  { name: 'Arnold Schwarzenegger', tag: '💪 Arnold', wkg: 2.9, mass: 112, muscle: true, cigar: true, col: 0x2e7d32, pass: ['Du körde om Arnold Schwarzenegger! Musklerna väger mer än cykeln.', 'Arnold blir omkörd och tuggar irriterat på cigarren.'], by: ['Arnold Schwarzenegger trampar förbi med cigarren i munnen. Varenda muskel jobbar.', 'Arnold körde om dig. Vaderna är större än ditt huvud.'] },
+  { name: 'Arnold Schwarzenegger', tag: '💪 Arnold', passShout: "I'll be back", voice: { pitch: 0.6, rate: 0.75 }, wkg: 2.9, mass: 112, muscle: true, cigar: true, col: 0x2e7d32, pass: ['Du körde om Arnold Schwarzenegger! Musklerna väger mer än cykeln.', 'Arnold blir omkörd och tuggar irriterat på cigarren.'], by: ['Arnold Schwarzenegger trampar förbi med cigarren i munnen. Varenda muskel jobbar.', 'Arnold körde om dig. Vaderna är större än ditt huvud.'] },
   { name: 'Mjölksyre-Monstret', tag: '👹 Mjölksyran', wkg: 3.2, giant: 1.35, col: 0xb71c1c, pass: ['Du körde om Mjölksyre-Monstret! Benen bränner men du vann.', 'Mjölksyre-Monstret blir omkört och vrålar av ilska.'], by: ['Mjölksyre-Monstret kommer ikapp. Känner du hur det bränner i låren?', 'Mjölksyre-Monstret körde om dig. Det är dags att ta tillbaka kontrollen!'] },
   { name: 'Älg-Åke', tag: '🫎 Älg-Åke', wkg: 2.3, col: 0x8d6e63, pass: ['Du körde om Älg-Åke. Han har cyklat sedan 1974 och tänker inte sluta.', 'Älg-Åke blir omkörd och tutar med sin gamla ringklocka.'], by: ['Älg-Åke drar förbi på sin 30 år gamla stålcykel. Pinsamt!'] },
   { name: 'Tant Turbo', tag: '👵 Tant Turbo', wkg: 2.7, col: 0xff4fd8, pass: ['Du körde om Tant Turbo! Hon ropar att hon bara värmer upp.'], by: ['Tant Turbo, 78 år, körde om dig. Med en korg full av bullar.', 'Tant Turbo susar förbi. "Lite mer fart, gubben!"'] },
@@ -292,8 +292,9 @@ const PBT = JSON.parse(localStorage.getItem('nr_pbtrace') || '{}');
 const pbKey = sg => R.PB_PREFIX + sg.id;
 
 function placeBots(spread = true) {
-  BOTS.forEach((b, i) => { b.d = player.d + (spread ? -120 + i * 110 : 0) + (i % 2 ? 30 : 0); b.s = ((b.d % R.L) + R.L) % R.L; b.v = 8; b.rel = Math.sign(wrapD(b.s - player.s)); });
-  ghost.d = player.d; ghost.s = player.s; ghost.v = 8;
+  // alla står på startlinjen: två och två i ett startfält precis framför dig
+  BOTS.forEach((b, i) => { b.d = player.d + 2 + Math.floor(i / 2) * 2.4 + (i % 2) * 0.8; b.v = 0; b.s = ((b.d % R.L) + R.L) % R.L; b.lane = i % 2 ? -1.5 : 2.0; b.rel = Math.sign(wrapD(b.s - player.s)); });
+  ghost.d = player.d; ghost.s = player.s; ghost.v = 0;
 }
 const tmpV = new THREE.Vector3(), tmpL = new THREE.Vector3();
 function placeObj(r, dt, cadence) {
@@ -434,8 +435,9 @@ function events(prevD) {
   if (ride.t > ride.nextFuel) { ride.nextFuel += 20 * 60; $('fuel').textContent = `🍌 Dags att äta: ca ${Math.round(S.carbs / 3)} g kolhydrater + drick. Tryck när du gjort det`; $('fuel').classList.remove('hidden'); A.beep(660, 0.15); A.beep(880, 0.2, 0.22, 0.18); fuelTimer = setTimeout(() => { if (!$('fuel').classList.contains('hidden')) { ride.fuelMissed++; $('fuel').classList.add('hidden'); } }, 90000); }
   for (const b of BOTS) {
     const rel = Math.sign(wrapD(b.s - player.s));
-    if (b.rel > 0 && rel < 0 && Math.abs(wrapD(b.s - player.s)) < 30) { ride.passes++; toast('💪 ' + pick(b.pass)); A.whoosh(); }
-    if (b.rel < 0 && rel > 0 && Math.abs(wrapD(b.s - player.s)) < 30) toast(pick(b.by) + ' Häng på rulle!');
+    if (ride.t < 25) { b.rel = rel; continue; } // inga omkörningsrop i startklungan
+    if (b.rel > 0 && rel < 0 && Math.abs(wrapD(b.s - player.s)) < 30) { ride.passes++; if (b.passShout) { toast('💪 "' + b.passShout + '" ' + pick(b.pass)); A.whoosh(); setTimeout(() => A.say(b.passShout, b.voice), 500); } else { toast('💪 ' + pick(b.pass)); A.whoosh(); } }
+    if (b.rel < 0 && rel > 0 && Math.abs(wrapD(b.s - player.s)) < 30) { if (b.shout) { toast('💀 ' + b.shout.toUpperCase() + '! ' + pick(b.by)); A.say(b.shout); } else toast(pick(b.by) + ' Häng på rulle!'); }
     b.rel = rel;
   }
 }

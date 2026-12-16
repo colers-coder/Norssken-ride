@@ -154,7 +154,7 @@ export function makeRider(jersey = 0x3ff2e0, helmet = 0xffffff, bikeColor = 0x22
     if (G0.hover) wheels.forEach((w, i) => { w.children[0].scale.setScalar(1 + 0.06 * Math.sin(tt * 9 + i)); });
     for (const L of legs) {
       const a = angle + L.ph;
-      pd.set(L.x, BB.y + Math.sin(a) * G0.crank, BB.z + Math.cos(a) * G0.crank);
+      pd.set(L.x, BB.y - Math.sin(a) * G0.crank, BB.z + Math.cos(a) * G0.crank);
       place(L.crank, P(L.x, BB.y, BB.z), pd);
       hip.set(L.x, HIP.y, HIP.z); foot.copy(pd); foot.y += 0.03;
       const dy = foot.y - hip.y, dz = foot.z - hip.z; let D = Math.hypot(dy, dz); const l = lLeg;
@@ -215,7 +215,7 @@ function makeAthlete(kind, jersey, accent, opts = {}) {
     [0, 1].forEach(i => {
       const ph = a + i * Math.PI, sx = i ? 0.1 : -0.1;
       hip.set(sx, HIPY, hipZ);
-      if (kind === 'run') { foot.set(sx, 0.08 + Math.max(0, Math.sin(ph)) * 0.25, Math.cos(ph) * 0.38); }
+      if (kind === 'run') { foot.set(sx, 0.08 + Math.max(0, -Math.sin(ph)) * 0.25, Math.cos(ph) * 0.38); }
       else { foot.set(sx * 1.6 + (i ? 1 : -1) * Math.max(0, Math.sin(ph)) * 0.22, 0.12, Math.cos(ph) * 0.18 - 0.05); skis[i].position.set(foot.x, 0, foot.z); skis[i].rotation.y = (i ? -1 : 1) * 0.22; }
       legIK(hip, foot, 0.47, legs[i]);
       sh.set(i ? 0.18 : -0.18, SHP.y - 0.04, SHP.z);
