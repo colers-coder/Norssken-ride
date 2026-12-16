@@ -1,4 +1,5 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
+import * as Prof from './profile.js'; // måste vara först: väljer profil för all lagring
 import * as R from './route.js';
 import { World, makeRider, nameTag, THREE } from './world.js';
 import { NOSLEEP_MP4 } from './nosleep-media.js';
@@ -248,7 +249,7 @@ function stepRider(r, P, dt, cda) {
 // ---------- värld och cyklister ----------
 const world = new World($('world'), { quality: S.quality });
 const scene = world.scene;
-const player = { name: 'Du', s: 0, d: 0, v: 0, mass: S.kg + 9, lane: 1.0, obj: makeRider(0x3ff2e0, 0xffffff, 0x1b1f2a) };
+const player = { name: Prof.active().name, s: 0, d: 0, v: 0, mass: S.kg + 9, lane: 1.0, obj: makeRider(0x3ff2e0, 0xffffff, 0x1b1f2a) };
 scene.add(player.obj);
 const BOTS = [
   ['Astrid', 2.6, 0xff6b6b], ['Oskar', 3.4, 0xffd84f], ['Linnea', 2.2, 0x7dff6a], ['Hugo', 3.9, 0x4fa8ff], ['Maja', 3.0, 0xff9a3c],
