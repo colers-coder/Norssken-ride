@@ -252,13 +252,23 @@ const world = new World($('world'), { quality: S.quality });
 const scene = world.scene;
 const player = { name: Prof.active().name, s: 0, d: 0, v: 0, mass: S.kg + 9, lane: 1.0, obj: makeRider(0x3ff2e0, 0xffffff, 0x1b1f2a) };
 scene.add(player.obj);
+// Cyklisterna: förebilder och finurliga gubbar. pass = när du kör om dem, by = när de kör om dig.
+const pick = a => a[Math.floor(Math.random() * a.length)];
 const BOTS = [
-  ['Astrid', 2.6, 0xff6b6b], ['Oskar', 3.4, 0xffd84f], ['Linnea', 2.2, 0x7dff6a], ['Hugo', 3.9, 0x4fa8ff], ['Maja', 3.0, 0xff9a3c],
-  ['Nils', 2.4, 0xb388ff], ['Freja', 3.6, 0xff4fd8], ['Erik', 2.8, 0xffffff],
-].map(([name, wkg, col], i) => {
-  const o = makeRider(col, i % 2 ? 0x222222 : 0xffffff, [0x8b0000, 0x0d47a1, 0x1b5e20, 0x212121][i % 4]);
-  o.add(nameTag(name)); scene.add(o);
-  return { name, wkg, s: 0, d: 0, v: 8, mass: 72, lane: [-1.6, -0.4, 0.8, 2.0][i % 4], ph: i * 1.7, obj: o, rel: 0 };
+  { name: 'David Goggins', tag: '💀 Goggins', wkg: 3.5, col: 0x222222, pass: ['Du körde om David Goggins! Han ser glad ut, nu har han någon att jaga.', 'Goggins blir omkörd. Han skriver upp det i sin dagbok.'], by: ['David Goggins drar förbi. Han har inte ens börjat bli trött.', 'Goggins körde om dig. Hans blick säger: ett varv till.'] },
+  { name: 'Andreas Almgren', tag: '🏃 Almgren', wkg: 3.1, col: 0xffd84f, pass: ['Du körde om Andreas Almgren! Han är van vid löparskor, inte pedaler.', 'Almgren blir omkörd och funderar på att springa i stället.'], by: ['Andreas Almgren susar förbi med löparsteg på pedalerna.', 'Almgren körde om dig. Häng på, han har bra fart!'] },
+  { name: 'Kristian Blummenfelt', tag: '🇳🇴 Blummenfelt', wkg: 3.8, col: 0xd32f2f, pass: ['Du körde om Kristian Blummenfelt! Han kollar sina mätvärden förvånat.'], by: ['Blummenfelt maler förbi med hög watt och låg kadens.'] },
+  { name: 'Lucy Charles-Barclay', tag: '🏊 Lucy C-B', wkg: 3.3, col: 0x4fa8ff, pass: ['Du körde om Lucy Charles-Barclay! Hon var först upp ur vattnet, du är först på cykeln.'], by: ['Lucy Charles-Barclay drar förbi. Håll avståndet, ingen drafting!'] },
+  { name: 'Patrick Lange', tag: '🌺 Lange', wkg: 3.6, col: 0x7dff6a, pass: ['Du körde om Patrick Lange! Han sparar sig till maran.'], by: ['Patrick Lange körde om dig. Han ser redan ut att tänka på löpningen.'] },
+  { name: 'Älg-Åke', tag: '🫎 Älg-Åke', wkg: 2.3, col: 0x8d6e63, pass: ['Du körde om Älg-Åke. Han har cyklat sedan 1974 och tänker inte sluta.', 'Älg-Åke blir omkörd och tutar med sin gamla ringklocka.'], by: ['Älg-Åke drar förbi på sin 30 år gamla stålcykel. Pinsamt!'] },
+  { name: 'Tant Turbo', tag: '👵 Tant Turbo', wkg: 2.7, col: 0xff4fd8, pass: ['Du körde om Tant Turbo! Hon ropar att hon bara värmer upp.'], by: ['Tant Turbo, 78 år, körde om dig. Med en korg full av bullar.', 'Tant Turbo susar förbi. "Lite mer fart, gubben!"'] },
+  { name: 'Kaffe-Kjell', tag: '☕ Kaffe-Kjell', wkg: 2.0, col: 0x6d4c41, pass: ['Du körde om Kaffe-Kjell. Han stannar ändå snart för en fika.', 'Kaffe-Kjell blir omkörd och spiller lite kaffe.'], by: ['Kaffe-Kjell körde om dig. Han har druckit sin fjärde kopp.'] },
+  { name: 'Mjölk-Mats', tag: '🐄 Mjölk-Mats', wkg: 2.9, col: 0xffffff, pass: ['Du körde om Mjölk-Mats! Korna i hagen buar.'], by: ['Mjölk-Mats drar förbi. Benen är byggda av mjölk och vedhuggning.'] },
+  { name: 'Pannkaks-Pelle', tag: '🥞 Pannkaks-Pelle', wkg: 2.5, col: 0xff9a3c, pass: ['Du körde om Pannkaks-Pelle. Han lovar att komma ikapp efter nästa pannkaka.'], by: ['Pannkaks-Pelle körde om dig. Kolhydratladdning fungerar tydligen!'] },
+].map((b, i) => {
+  const o = makeRider(b.col, i % 2 ? 0x222222 : 0xffffff, [0x8b0000, 0x0d47a1, 0x1b5e20, 0x212121][i % 4]);
+  o.add(nameTag(b.tag)); scene.add(o);
+  return { ...b, s: 0, d: 0, v: 8, mass: 72, lane: [-1.6, -0.4, 0.8, 2.0][i % 4], ph: i * 1.7, obj: o, rel: 0 };
 });
 const ghost = { name: 'IM-tempo', s: 0, d: 0, v: 8, mass: S.kg + 9, lane: -2.2, obj: makeRider(0xff4fd8, 0xff4fd8, 0x3a0d33) };
 ghost.obj.add(nameTag('IM-tempo', '#ff9ef0')); ghost.obj.traverse(o => { if (o.material && !o.isSprite) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.55; } }); scene.add(ghost.obj);
@@ -409,8 +419,8 @@ function events(prevD) {
   if (ride.t > ride.nextFuel) { ride.nextFuel += 20 * 60; $('fuel').textContent = `🍌 Dags att äta: ca ${Math.round(S.carbs / 3)} g kolhydrater + drick. Tryck när du gjort det`; $('fuel').classList.remove('hidden'); A.beep(660, 0.15); A.beep(880, 0.2, 0.22, 0.18); fuelTimer = setTimeout(() => { if (!$('fuel').classList.contains('hidden')) { ride.fuelMissed++; $('fuel').classList.add('hidden'); } }, 90000); }
   for (const b of BOTS) {
     const rel = Math.sign(wrapD(b.s - player.s));
-    if (b.rel > 0 && rel < 0 && Math.abs(wrapD(b.s - player.s)) < 30) { ride.passes++; toast(`💪 Du körde om ${b.name}!`); A.whoosh(); }
-    if (b.rel < 0 && rel > 0 && Math.abs(wrapD(b.s - player.s)) < 30) toast(`${b.name} körde om dig – häng på rulle!`);
+    if (b.rel > 0 && rel < 0 && Math.abs(wrapD(b.s - player.s)) < 30) { ride.passes++; toast('💪 ' + pick(b.pass)); A.whoosh(); }
+    if (b.rel < 0 && rel > 0 && Math.abs(wrapD(b.s - player.s)) < 30) toast(pick(b.by) + ' Häng på rulle!');
     b.rel = rel;
   }
 }
@@ -684,7 +694,7 @@ function hud() {
     $('segT').innerHTML = `${fmt(t)} · ${(left / 1000).toFixed(2)} km kvar${vs != null ? ` · <b style="color:${vs <= 0 ? '#7dff6a' : '#ff8a8a'}">${vs <= 0 ? '−' : '+'}${Math.abs(vs).toFixed(1)} s mot PB</b>` : PB[pbKey(act)] ? ' · PB ' + fmt(PB[pbKey(act)]) : ''}`; $('segB').style.width = Math.min(100, done / len * 100) + '%';
   } else $('seg').classList.add('hidden');
   // cyklister
-  const list = BOTS.map(b => ({ n: b.name, g: wrapD(b.s - player.s) })).concat([{ n: 'IM-tempo', g: wrapD(ghost.s - player.s) }]).sort((a, b) => b.g - a.g);
+  const list = BOTS.map(b => ({ n: b.tag, g: wrapD(b.s - player.s) })).concat([{ n: 'IM-tempo', g: wrapD(ghost.s - player.s) }]).sort((a, b) => b.g - a.g);
   const ahead = list.filter(x => x.g > 0).slice(-2), behind = list.filter(x => x.g <= 0).slice(0, 2);
   $('riders').innerHTML = ahead.map(x => `<div><span>${x.n}</span><span>+${fmtGap(x.g)}</span></div>`).join('') + `<div class="me"><span>Du</span><span>${(player.v * 3.6).toFixed(0)} km/h</span></div>` + behind.map(x => `<div><span>${x.n}</span><span>−${fmtGap(-x.g)}</span></div>`).join('');
   drawProfile($('profile'));
