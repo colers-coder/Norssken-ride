@@ -28,7 +28,7 @@ const saveS = () => localStorage.setItem('nr_settings', JSON.stringify(S));
 Object.entries(R.ROUTES).forEach(([id, r]) => $('route').insertAdjacentHTML('beforeend', `<option value="${id}">${r.name}</option>`));
 $('route').value = R.ROUTE.id; $('routeDesc').textContent = R.ROUTE.desc;
 $('route').onchange = () => { localStorage.setItem('nr_route', $('route').value); location.reload(); };
-['spdsrc', 'quality', 'ctrl'].forEach(k => { $(k).value = S[k]; $(k).onchange = () => { S[k] = $(k).value; saveS(); if (k === 'quality') toast('Grafikläget gäller när du laddar om sidan'); if (k === 'ctrl') applyCtrlMode(); }; });
+['spdsrc', 'quality', 'ctrl'].forEach(k => { const el = $(k === 'ctrl' ? 'ctrlmode' : k); el.value = S[k]; el.onchange = () => { S[k] = el.value; saveS(); if (k === 'quality') toast('Grafikläget gäller när du laddar om sidan'); if (k === 'ctrl') applyCtrlMode(); }; });
 
 // ---------- pass ----------
 const W = (min, a, b, info) => [min * 60, a, b ?? a, info];
@@ -254,11 +254,11 @@ const scene = world.scene;
 const bikeOK = id => Bikes.unlocked(Bikes.byId(id), Bikes.stats(), S.allBikes);
 if (!bikeOK(S.bike || 'road')) S.bike = 'road';
 let BIKE = Bikes.byId(S.bike);
-const player = { name: Prof.active().name, s: 0, d: 0, v: 0, mass: S.kg + 9 + BIKE.kg, lane: 1.0, obj: makeRider(0x3ff2e0, 0xffffff, BIKE.color, BIKE.id) };
+const player = { name: Prof.active().name, s: 0, d: 0, v: 0, mass: S.kg + 9 + BIKE.kg, lane: 1.0, obj: makeRider(0x3ff2e0, 0xffffff, BIKE.color, BIKE.id, { trophies: S.tro }) };
 scene.add(player.obj);
 function setBike(id) {
   BIKE = Bikes.byId(id); S.bike = BIKE.id; saveS();
-  const old = player.obj; player.obj = makeRider(0x3ff2e0, 0xffffff, BIKE.color, BIKE.id);
+  const old = player.obj; player.obj = makeRider(0x3ff2e0, 0xffffff, BIKE.color, BIKE.id, { trophies: S.tro });
   player.obj.position.copy(old.position); player.obj.quaternion.copy(old.quaternion); scene.remove(old); scene.add(player.obj);
   player.mass = S.kg + 9 + BIKE.kg;
 }
@@ -308,7 +308,7 @@ const sim = { on: false, w: 150 };
 const ride = { on: false, paused: false, t: 0, wk: null, segs: null, segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, draft: false };
 let lastGrade = null, lastGradeT = 0, lastErgT = 0;
 
-let pbSnap = null, lastHistKey = null, lastStats = null;
+let troSnap = null, pbSnap = null, lastHistKey = null, lastStats = null;
 function startRide(w, resume) {
   if (B.status !== 'ok' && !sim.on) { pendingWk = w; pendingResume = resume || null; $('nobike').classList.remove('hidden'); return; }
   keepAwake(); A.initAudio();
@@ -383,6 +383,14 @@ function endRide() {
   lastHistKey = Math.round(r[0].ts / 60000); lastStats = { np: Math.round(np), tss, ifac: IF, ftp: S.ftp, kj };
   h.push({ key: lastHistKey, sport: 'ride', date: new Date().toLocaleDateString('sv-SE'), name: ride.wk.name, route: R.ROUTE.name, sec: r.length, km: km.toFixed(1), avg: Math.round(avg), np: Math.round(np), tss, ftp: S.ftp });
   localStorage.setItem('nr_hist', JSON.stringify(h));
+  const tro0 = JSON.stringify(S.tro || {}); troSnap = tro0;
+  S.tro = Object.assign({}, S.tro); if (km >= 89.5) S.tro.half = true; if (km >= 179.5) S.tro.full = true;
+  if (JSON.stringify(S.tro) !== tro0) {
+    saveS(); setBike(BIKE.id);
+    const big = S.tro.full && !JSON.parse(tro0).full;
+    $('sumtxt').insertAdjacentHTML('afterbegin', `<div class="reveal"><div class="rv1">${big ? '🏆🔥🏆' : '🏅✨'}</div><div class="rv2">${big ? 'HELDISTANS KLAR' : 'HALVDISTANS KLAR'}</div><div class="rv3">${big ? '180 km på cykeln. Titta på din cyklist nästa gång du kör.' : '90 km på cykeln. Titta på din cyklist nästa gång du kör.'}</div></div>`);
+    setTimeout(() => { A.chime(); setTimeout(() => A.cheer(5), 600); }, 300);
+  }
   const newBikes = Bikes.BIKES.filter(b => bikeOK(b.id) && !unlockedBefore.includes(b.id));
   if (newBikes.length) { $('sumtxt').insertAdjacentHTML('afterbegin', newBikes.map(b => `<p style="font-size:20px">🔓 Ny cykel upplåst: <b style="color:var(--cy)">${b.icon} ${b.name}</b>. Välj den i garaget!</p>`).join('')); setTimeout(() => A.chime(), 400); }
   lastSummary = { name: `${ride.wk.name} – ${R.ROUTE.name}`, desc: `NORRSKEN Ride · ${km.toFixed(1)} km · NP ${Math.round(np)} W · TSS ${tss}${ride.segRes.filter(x => x.pb).length ? ' · ' + ride.segRes.filter(x => x.pb).map(x => '🥇 ' + x.name + ' ' + fmt(x.t)).join(', ') : ''}` };
@@ -633,6 +641,8 @@ $('bDiscard').onclick = () => {
     for (const k of Object.keys(PBT)) delete PBT[k]; Object.assign(PBT, JSON.parse(pbSnap.pbt));
     localStorage.setItem('nr_pb', JSON.stringify(PB)); try { localStorage.setItem('nr_pbtrace', JSON.stringify(PBT)); } catch (e) { }
   }
+  if (troSnap != null && JSON.stringify(S.tro || {}) !== troSnap) { S.tro = JSON.parse(troSnap); saveS(); setBike(BIKE.id); }
+  troSnap = null;
   const up = $('bStrava').textContent.startsWith('✓');
   $('sum').classList.add('hidden'); $('start').classList.remove('hidden'); renderList();
   toast(up ? 'Passet är slängt här. Det finns kvar på Strava, ta bort det där om du vill.' : 'Passet är slängt och sparades inte.');

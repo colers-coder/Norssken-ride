@@ -59,6 +59,9 @@ button.dang{border-color:#ff5a7a;color:#ff9fb2}
 .bike.cur{border-color:#3ff2e0;box-shadow:0 0 14px rgba(63,242,224,.35)}.bike em{color:#3ff2e0;font-style:normal;font-weight:700;font-size:12px}
 .bike.locked{opacity:.55;filter:grayscale(.7)}.bike .req{font-size:12px;margin-top:4px}
 .pbar{height:5px;background:rgba(255,255,255,.1);border-radius:3px;margin-top:3px;overflow:hidden}.pbar i{display:block;height:100%;background:linear-gradient(90deg,#14c7b8,#c03cff)}
+.reveal{text-align:center;margin:6px 0 16px;padding:18px;border-radius:16px;background:radial-gradient(circle,rgba(255,211,77,.25),rgba(192,60,255,.12) 60%,transparent);animation:rvIn 1.2s ease-out}
+.reveal .rv1{font-size:56px;animation:rvPulse 1.6s ease-in-out infinite}.reveal .rv2{font-size:28px;font-weight:900;letter-spacing:.12em;background:linear-gradient(90deg,#ffd34d,#3ff2e0,#c03cff);-webkit-background-clip:text;background-clip:text;color:transparent}.reveal .rv3{opacity:.85;margin-top:6px}
+@keyframes rvIn{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}@keyframes rvPulse{50%{transform:scale(1.15)}}
 .overlay{position:fixed;inset:0;background:rgba(4,6,18,.72);display:flex;align-items:flex-start;justify-content:center;z-index:10;overflow:auto;padding:20px;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .card{margin:auto;background:rgba(12,19,48,.94);border:1px solid rgba(63,242,224,.3);border-radius:18px;padding:22px;max-width:880px;width:100%;box-shadow:0 0 60px rgba(192,60,255,.15)}
 h1{margin:0 0 4px;font-size:40px;letter-spacing:.08em;background:linear-gradient(90deg,var(--cy),var(--mg));-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -185,7 +188,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
   </div>
   <div class="row" style="margin-top:8px">
    <label>Hastighet <select id="spdsrc"><option value="virt">Virtuell (watt + backar)</option><option value="bike">Cykelns egen</option></select></label>
-   <label>Motstånd <select id="ctrl"><option value="all">Följ backarna (lugnt) + ERG i passen</option><option value="erg">ERG bara i passen</option><option value="off">Du växlar själv</option></select></label>
+   <label>Motstånd <select id="ctrlmode"><option value="all">Följ backarna (lugnt) + ERG i passen</option><option value="erg">ERG bara i passen</option><option value="off">Du växlar själv</option></select></label>
    <label>Grafik <select id="quality"><option value="high">Hög</option><option value="low">Snabb</option></select></label>
    <label>Energi <input type="number" id="carbs" min="30" max="130"> g kolhydrater/h</label>
    <label>Maxpuls <input type="number" id="maxhr" min="140" max="220"> slag/min</label>

@@ -166,10 +166,49 @@ export function makeRider(jersey = 0x3ff2e0, helmet = 0xffffff, bikeColor = 0x22
     }
   };
   g.userData.animate(0);
-  if (G0.hover) g.position.y = 0; // svävar via geometri
+  if (opts.trophies) addTrophies(g, opts.trophies, SH, HP);
   return g;
 }
 
+// Belöningar som syns på cyklisten
+function addTrophies(g, t, SH, HP) {
+  const gold = new THREE.MeshBasicMaterial({ color: 0xffd34d }), parts = [];
+  if (t.half) {
+    const crown = new THREE.Group(); crown.position.set(0, HP.y + 0.24, HP.z - 0.02);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.018, 6, 24), gold); ring.rotation.x = Math.PI / 2; crown.add(ring);
+    for (let i = 0; i < 7; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.08, 5), gold); const a = i / 7 * Math.PI * 2; c.position.set(Math.cos(a) * 0.13, 0.04, Math.sin(a) * 0.13); crown.add(c); const gem = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 5), new THREE.MeshBasicMaterial({ color: [0xff3b5c, 0x3ff2e0, 0xc03cff][i % 3] })); gem.position.set(Math.cos(a) * 0.13, 0.085, Math.sin(a) * 0.13); crown.add(gem); }
+    const halo = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 32), new THREE.MeshBasicMaterial({ color: 0xffe680, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); halo.rotation.x = Math.PI / 2; crown.add(halo);
+    g.add(crown); parts.push(tt => { crown.rotation.y = tt * 0.8; halo.material.opacity = 0.25 + 0.15 * Math.sin(tt * 3); });
+    // mantel
+    const W = 0.42, H = 0.75, cg = new THREE.PlaneGeometry(W, H, 6, 10); cg.translate(0, -H / 2, 0);
+    const cape = new THREE.Mesh(cg, new THREE.MeshLambertMaterial({ color: 0xb3122e, side: THREE.DoubleSide, emissive: 0x3a0610 }));
+    cape.position.set(0, SH.y + 0.02, SH.z - 0.1); cape.rotation.x = 1.15; g.add(cape);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 0.03, 0.03), gold); trim.position.copy(cape.position); g.add(trim);
+    const base = cg.attributes.position.array.slice();
+    parts.push(tt => { const p = cg.attributes.position.array; for (let i = 0; i < p.length; i += 3) { const y = base[i + 1], k = -y / H; p[i + 2] = base[i + 2] + Math.sin(tt * 7 + y * 9 + base[i] * 4) * 0.06 * k; } cg.attributes.position.needsUpdate = true; });
+  }
+  if (t.full) {
+    const wingMat = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.bezierCurveTo(0.35, 0.35, 0.9, 0.55, 1.35, 0.5); shape.bezierCurveTo(1.1, 0.3, 1.2, 0.15, 1.05, 0.05); shape.bezierCurveTo(0.95, -0.05, 1.0, -0.2, 0.8, -0.25); shape.bezierCurveTo(0.6, -0.3, 0.6, -0.45, 0.4, -0.45); shape.bezierCurveTo(0.2, -0.3, 0.1, -0.15, 0, 0);
+    const wg = new THREE.ShapeGeometry(shape, 16), wings = [];
+    for (const sx of [-1, 1]) {
+      const piv = new THREE.Group(); piv.position.set(sx * 0.08, SH.y - 0.02, SH.z - 0.14);
+      for (const [c, sc, z] of [[0x3ff2e0, 1, 0], [0xc03cff, 0.82, 0.01], [0xffd34d, 0.6, 0.02]]) { const m = new THREE.Mesh(wg, wingMat(c)); m.scale.set(sx * sc, sc, sc); m.position.z = -z; piv.add(m); }
+      piv.rotation.x = -0.5; g.add(piv); wings.push([piv, sx]);
+    }
+    // glittrande spår
+    const N = 40, pg = new THREE.BufferGeometry(), pos = new Float32Array(N * 3); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const sparks = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffe680, size: 0.07, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending })); g.add(sparks);
+    const seed = Array.from({ length: N }, () => [Math.random() * 2 - 1, Math.random(), Math.random()]);
+    parts.push(tt => {
+      wings.forEach(([p, sx]) => { p.rotation.y = sx * (-0.35 + 0.3 * Math.sin(tt * 2.2)); p.rotation.z = sx * 0.15 * Math.sin(tt * 2.2 + 0.5); });
+      for (let i = 0; i < N; i++) { const [x, y, ph] = seed[i], f = (tt * 0.6 + ph) % 1; pos[i * 3] = x * 0.5 * (1 - f * 0.3); pos[i * 3 + 1] = 0.3 + y * 1.3 + f * 0.2; pos[i * 3 + 2] = -0.4 - f * 2.4; }
+      pg.attributes.position.needsUpdate = true; sparks.material.opacity = 0.9;
+    });
+  }
+  const prev = g.userData.animate; let tt = 0;
+  g.userData.animate = d => { prev(d); tt += 0.016; parts.forEach(f => f(tt)); };
+}
 function addCigar(g, HP) {
   const c = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.13, 6), new THREE.MeshLambertMaterial({ color: 0x5a3418 }));
   c.rotation.x = Math.PI / 2 - 0.25; c.position.set(0.03, HP.y - 0.05, HP.z + 0.15); g.add(c);
