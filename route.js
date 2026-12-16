@@ -10,14 +10,26 @@ export function rng(seed) {
   };
 }
 
+// ---- banor ----
+export const ROUTES = {
+  fjall: { name: 'Fjällsjörundan', desc: '19,5 km: by, sjöar, skog och klättringen Vargberget.', geom: 'fjall', night: false },
+  natt: { name: 'Norrskensnatten', desc: 'Fjällsjörundan i natt med norrsken från start.', geom: 'fjall', night: true },
+  kust: { name: 'Kustvägen', desc: '≈32 km platt och snabb längs havet. Bra för Ironman-tempo och långpass.', geom: 'kust', night: false },
+};
+let rid = 'fjall'; try { rid = localStorage.getItem('nr_route') || 'fjall'; } catch (e) { }
+if (!ROUTES[rid]) rid = 'fjall';
+export const ROUTE = { id: rid, ...ROUTES[rid] };
+const GEOM = ROUTE.geom;
+export const GEOM_IS_KUST = GEOM === 'kust';
+
 // ---- vägens form i planet ----
-const R = rng(11);
+const R = rng(GEOM === 'kust' ? 23 : 11);
 const ctrl = [];
-const NC = 22;
+const NC = GEOM === 'kust' ? 30 : 22, RX = GEOM === 'kust' ? 5800 : 3500, RZ = GEOM === 'kust' ? 4100 : 2500, JIT = GEOM === 'kust' ? 0.16 : 0.24;
 for (let i = 0; i < NC; i++) {
   const a = (i / NC) * Math.PI * 2;
-  const rr = 1 + (R() - 0.5) * 0.24;
-  ctrl.push(new THREE.Vector3(Math.cos(a) * 3500 * rr, 0, Math.sin(a) * 2500 * rr));
+  const rr = 1 + (R() - 0.5) * JIT;
+  ctrl.push(new THREE.Vector3(Math.cos(a) * RX * rr, 0, Math.sin(a) * RZ * rr));
 }
 const curve = new THREE.CatmullRomCurve3(ctrl, true, 'centripetal');
 export const L = curve.getLength();
@@ -36,11 +48,16 @@ const PX = new Float32Array(NS), PZ = new Float32Array(NS), TX = new Float32Arra
 }
 
 // ---- höjdprofil (andel av varvet, meter över havet) ----
-const KN = [
+const KN_FJALL = [
   [0, 22], [0.04, 22], [0.085, 23], [0.12, 24], [0.16, 18], [0.2, 17], [0.24, 19], [0.28, 25], [0.32, 20],
   [0.36, 40], [0.395, 60], [0.42, 68], [0.46, 112], [0.5, 158], [0.535, 203], [0.565, 232], [0.585, 228],
   [0.62, 182], [0.66, 132], [0.7, 88], [0.73, 62], [0.76, 67], [0.8, 52], [0.84, 69], [0.88, 47], [0.92, 38], [0.96, 26],
 ];
+const KN_KUST = [
+  [0, 18], [0.05, 19], [0.1, 24], [0.14, 20], [0.2, 17], [0.26, 18], [0.32, 22], [0.37, 19], [0.42, 26], [0.45, 45], [0.48, 68], [0.5, 80],
+  [0.53, 58], [0.58, 30], [0.64, 24], [0.7, 30], [0.76, 22], [0.82, 26], [0.88, 20], [0.94, 19],
+];
+const KN = GEOM === 'kust' ? KN_KUST : KN_FJALL;
 const ELEV = new Float32Array(NS);
 {
   const n = KN.length;
@@ -79,7 +96,12 @@ export function tangent(s) { const [a] = idx(s); return [TX[a], TZ[a]]; }
 export const raw = { PX, PZ, TX, TZ, ELEV };
 
 // ---- zoner, sjöar och segment ----
-export const ZONES = [
+export const ZONES = GEOM === 'kust' ? [
+  { name: 'Hamnbyn', kind: 'village', a: 0.96, b: 0.06 },
+  { name: 'Strandvägen', kind: 'lake', a: 0.06, b: 0.38 },
+  { name: 'Tallheden', kind: 'forest', a: 0.38, b: 0.6 },
+  { name: 'Slätten', kind: 'farm', a: 0.6, b: 0.96 },
+] : [
   { name: 'Norrby', kind: 'village', a: 0.955, b: 0.10 },
   { name: 'Sjöleden', kind: 'lake', a: 0.10, b: 0.36 },
   { name: 'Granskogen', kind: 'forest', a: 0.36, b: 0.50 },
@@ -92,23 +114,53 @@ export function zoneAt(s) {
   for (const z of ZONES) { if (z.a < z.b ? f >= z.a && f < z.b : f >= z.a || f < z.b) return z; }
   return ZONES[0];
 }
-export const SEGMENTS = [
+// ordning: [spurt, tempo, klättring]
+export const SEGMENTS = GEOM === 'kust' ? [
+  { id: 'kust_spurt', name: 'Hamnspurten', kind: 'sprint', a: 0.025 * L, b: 0.037 * L, color: '#3ddc84', icon: '⚡' },
+  { id: 'kust_tt', name: 'Strand-TT 10 km', kind: 'tt', a: 0.07 * L, b: 0.07 * L + 10000, color: '#4fa8ff', icon: '⏱' },
+  { id: 'kust_klatt', name: 'Fyrbacken', kind: 'climb', a: 0.42 * L, b: 0.5 * L, color: '#ff5a4f', icon: '⛰' },
+] : [
   { id: 'spurt', name: 'Kyrkspurten', kind: 'sprint', a: 0.068 * L, b: 0.086 * L, color: '#3ddc84', icon: '⚡' },
   { id: 'sjo', name: 'Sjöleden', kind: 'tt', a: 0.13 * L, b: 0.35 * L, color: '#4fa8ff', icon: '⏱' },
   { id: 'varg', name: 'Vargberget', kind: 'climb', a: 0.415 * L, b: 0.565 * L, color: '#ff5a4f', icon: '⛰' },
 ];
 // sjöar: centrum längs vägen (andel), sidoförskjutning (m, + = höger), halvaxlar längs/tvärs
-export const LAKES = [
+export const LAKES = GEOM === 'kust' ? [
+  { f: 0.75, off: 650, ra: 600, rb: 300 },
+] : [
   { f: 0.21, off: 330, ra: 1100, rb: 260 },
   { f: 0.29, off: -520, ra: 700, rb: 300 },
   { f: 0.865, off: 380, ra: 650, rb: 260 },
 ];
+// djur och händelser (andel av varvet, sidoförskjutning)
+export const MOOSE = GEOM === 'kust' ? [{ f: 0.45, off: 16 }, { f: 0.57, off: -18 }] : [{ f: 0.385, off: 15 }, { f: 0.685, off: -17 }, { f: 0.79, off: 22 }];
+export const COWS = GEOM === 'kust' ? [0.62, 0.92] : [0.77, 0.94];
+export const PB_PREFIX = GEOM === 'fjall' ? '' : GEOM + ':';
 for (const lk of LAKES) {
   const s = lk.f * L; const p = pos(s, lk.off); const [tx, tz] = tangent(s);
   lk.x = p.x; lk.z = p.z; lk.tx = tx; lk.tz = tz;
 }
+// havet (Kustvägen): allt utanför vägen inom en vinkelsektor
+const SEA = GEOM === 'kust' ? (() => {
+  let cx = 0, cz = 0; for (let i = 0; i < NS; i++) { cx += PX[i]; cz += PZ[i]; } cx /= NS; cz /= NS;
+  const NB = 720, rad = new Float32Array(NB).fill(0);
+  const ang = (x, z) => ((Math.atan2(z - cz, x - cx) / (Math.PI * 2)) % 1 + 1) % 1;
+  for (let i = 0; i < NS; i++) { const b = Math.floor(ang(PX[i], PZ[i]) * NB) % NB; rad[b] = Math.max(rad[b], Math.hypot(PX[i] - cx, PZ[i] - cz)); }
+  for (let pass = 0; pass < 3; pass++) for (let b = 0; b < NB; b++) if (!rad[b]) rad[b] = Math.max(rad[(b + 1) % NB], rad[(b - 1 + NB) % NB]);
+  const i0 = Math.floor(0.06 * NS), i1 = Math.floor(0.38 * NS);
+  return { cx, cz, NB, rad, ang, a0: ang(PX[i0], PZ[i0]), a1: ang(PX[i1], PZ[i1]) };
+})() : null;
+function seaDepth(x, z) {
+  const S = SEA, a = S.ang(x, z);
+  let span = (S.a1 - S.a0 + 1) % 1, rel = (a - S.a0 + 1) % 1;
+  if (rel > span + 0.08 && rel < 1 - 0.08) return 0;
+  const edge = rel <= span ? Math.min(rel, span - rel) : -Math.min(rel - span, 1 - rel);
+  const w = smooth(-0.04, 0.03, edge);
+  const r = Math.hypot(x - S.cx, z - S.cz), rr = S.rad[Math.floor(a * S.NB) % S.NB];
+  return w * smooth(rr + 50, rr + 300, r);
+}
 export function lakeDepth(x, z) { // 0 utanför, 1 mitt i
-  let k = 0;
+  let k = SEA ? seaDepth(x, z) : 0;
   for (const lk of LAKES) {
     const dx = x - lk.x, dz = z - lk.z;
     const u = (dx * lk.tx + dz * lk.tz) / lk.ra, v = (dx * -lk.tz + dz * lk.tx) / lk.rb;

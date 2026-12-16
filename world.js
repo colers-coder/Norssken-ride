@@ -24,6 +24,7 @@ function baseField(x, z) { // mjukt fält av väghöjder (inverterat avstånd)
   for (const c of COARSE) { const d2 = (c[0] - x) ** 2 + (c[1] - z) ** 2 + 2500; const w = 1 / (d2 * d2); sw += w; sh += w * c[2]; }
   return sh / sw;
 }
+let FLAT = 14;
 export function terrainHeight(x, z, near) {
   const nr = near || R.nearest(x, z, 4);
   const road = nr.i >= 0 ? R.raw.ELEV[nr.i] : 30;
@@ -33,7 +34,7 @@ export function terrainHeight(x, z, near) {
     + (ridge(x * 0.0003, z * 0.0003) * 230 - 60) * smooth(600, 2600, d);
   const k = R.lakeDepth(x, z);
   if (k > 0) h = h + (R.WATER - 7 - h) * k;
-  const w = smooth(14, 110, d);
+  const w = smooth(FLAT, FLAT + 100, d);
   return (road - 0.45) * (1 - w) + h * w;
 }
 
@@ -193,7 +194,7 @@ export class World {
     const steps = [
       ['Terräng', () => this.buildTerrain()], ['Väg', () => this.buildRoad()], ['Sjöar', () => this.buildWater()],
       ['Skog', () => this.buildForest()], ['Byar', () => this.buildVillages()], ['Djur', () => this.buildAnimals()],
-      ['Publik och valv', () => this.buildSegments()], ['Berg', () => this.buildFarMountains()], ['Snö', () => this.buildSnow()],
+      ['Publik och valv', () => this.buildSegments()], ['Berg', () => this.buildFarMountains()], ['Båtar', () => this.buildBoats()], ['Snö', () => this.buildSnow()],
     ];
     return steps.reduce((p, [name, fn], i) => p.then(() => new Promise(res => { onProgress(name, i / steps.length); setTimeout(() => { fn(); res(); }, 16); })), Promise.resolve());
   }
@@ -202,6 +203,7 @@ export class World {
     const B = R.BOUNDS, M = 2000;
     const x0 = B.x0 - M, x1 = B.x1 + M, z0 = B.z0 - M, z1 = B.z1 + M;
     const NX = this.quality === 'high' ? 420 : 300, NZ = Math.round(NX * (z1 - z0) / (x1 - x0));
+    FLAT = Math.max(14, (x1 - x0) / NX * 0.75);
     const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, NX, NZ); geo.rotateX(-Math.PI / 2); geo.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
     const p = geo.attributes.position, n = p.count, col = new Float32Array(n * 3), dist = new Float32Array(n);
     for (let i = 0; i < n; i++) {
@@ -267,10 +269,11 @@ export class World {
     this.waterMat = new THREE.MeshPhongMaterial({ color: 0x1f4f6e, specular: 0xffd2a0, shininess: 90, transparent: true, opacity: 0.92 });
     const m = new THREE.Mesh(g, this.waterMat); m.receiveShadow = true; this.scene.add(m);
     // brygga och båt vid första sjön
-    const lk = R.LAKES[0]; const s = lk.f * R.L; const shore = R.pos(s, 60); const out = R.pos(s, 140);
+    const sh = this.findShore(R.GEOM_IS_KUST ? 0.2 : R.LAKES[0].f); if (!sh) return;
+    const { s, side, off } = sh; const shore = R.pos(s, side * off); const out = R.pos(s, side * (off + 80));
     const dir = new THREE.Vector3().subVectors(out, shore).setY(0).normalize(); const yaw = Math.atan2(dir.x, dir.z);
     const pier = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.25, 40), new THREE.MeshLambertMaterial({ color: 0x8a6a48 }));
-    pier.position.set(shore.x + dir.x * 55, R.WATER + 0.6, shore.z + dir.z * 55); pier.rotation.y = yaw; pier.castShadow = true; this.scene.add(pier);
+    pier.position.set(shore.x + dir.x * 18, R.WATER + 0.6, shore.z + dir.z * 18); pier.rotation.y = yaw; pier.castShadow = true; this.scene.add(pier);
     const boat = new THREE.Mesh(merge([[new THREE.BoxGeometry(1.4, 0.5, 4), 0xc0392b], [new THREE.BoxGeometry(1.1, 0.1, 3.4), 0xeeeeee, M4(0, 0.28, 0)]]), lambertVC);
     boat.position.set(pier.position.x + dir.x * 40 + 4, R.WATER + 0.2, pier.position.z + dir.z * 40); boat.rotation.y = yaw + 0.5; this.scene.add(boat);
     this.anim.push(t => { boat.position.y = R.WATER + 0.2 + Math.sin(t * 1.3) * 0.08; boat.rotation.z = Math.sin(t * 0.9) * 0.04; });
@@ -416,7 +419,7 @@ export class World {
       [new THREE.BoxGeometry(0.5, 0.5, 0.6), 0x222222, M4(0, 1.25, 1.1)],
       ...[[-0.3, 0.7], [0.3, 0.7], [-0.3, -0.7], [0.3, -0.7]].map(([x, z]) => [new THREE.BoxGeometry(0.16, 0.7, 0.16), 0x333333, M4(x, 0.35, z)]),
     ]), lambertVC);
-    const spots = [{ f: 0.385, off: 15 }, { f: 0.685, off: -17 }, { f: 0.79, off: 22 }];
+    const spots = R.MOOSE;
     spots.forEach((sp, i) => {
       const s = sp.f * R.L, p = R.pos(s, sp.off), m = moose();
       m.position.set(p.x, terrainHeight(p.x, p.z) - 0.1, p.z);
@@ -427,11 +430,11 @@ export class World {
     });
     const rnd = R.rng(505);
     for (let i = 0; i < 18; i++) {
-      const s = (0.77 + rnd() * 0.17) * R.L, side = rnd() < 0.5 ? -1 : 1, p = R.pos(s, side * (22 + rnd() * 70));
+      const s = (R.COWS[0] + rnd() * (R.COWS[1] - R.COWS[0])) * R.L, side = rnd() < 0.5 ? -1 : 1, p = R.pos(s, side * (22 + rnd() * 70));
       const y = terrainHeight(p.x, p.z); if (y < R.WATER + 1) continue;
       const c = cow(); c.position.set(p.x, y, p.z); c.rotation.y = rnd() * 6.28; c.castShadow = true; this.scene.add(c);
     }
-    this.events.push({ s: 0.82 * R.L, kind: 'cows', name: 'Korna tittar när du susar förbi' });
+    this.events.push({ s: (R.COWS[0] + 0.05) * R.L, kind: 'cows', name: 'Korna tittar när du susar förbi' });
   }
 
   buildSegments() {
@@ -449,7 +452,7 @@ export class World {
       arch(sg.a, `${sg.name.toUpperCase()}`, sg.color, 'START');
       arch(sg.b, `${sg.name.toUpperCase()}`, sg.color, 'MÅL');
     }
-    arch(0.5, 'FJÄLLSJÖRUNDAN', '#20303f', 'START / MÅL · 19,5 KM');
+    arch(0.5, R.ROUTE.name.toUpperCase(), '#20303f', `START / MÅL · ${(R.L / 1000).toFixed(1).replace('.', ',')} KM`);
     // publik på Vargbergets sista 700 m och vid spurten
     const people = [];
     const rnd = R.rng(606);
@@ -474,7 +477,8 @@ export class World {
       body.instanceMatrix.needsUpdate = headM.instanceMatrix.needsUpdate = flags.instanceMatrix.needsUpdate = true;
     } };
     this.events.push({ s: climb.b - 650, kind: 'crowd', name: 'Publiken på Vargberget hejar på dig!' });
-    // fjällstuga med rök vid toppen
+    if (R.GEOM_IS_KUST) return this.buildLighthouse(climb);
+    // fjällstuga vid toppen
     const top = R.pos(climb.b + 40, -26);
     const hut = new THREE.Mesh(merge([[new THREE.BoxGeometry(5, 3, 6), 0x6b4a2e, M4(0, 1.5, 0)], [new THREE.CylinderGeometry(0.01, 4.4, 2.2, 4, 1), 0x2a2a2a, M4(0, 4.1, 0, 0, Math.PI / 4, 0, 1, 1, 1.2)]]), lambertVC);
     hut.position.set(top.x, terrainHeight(top.x, top.z) - 0.2, top.z); hut.castShadow = true; this.scene.add(hut);
@@ -484,11 +488,48 @@ export class World {
     this.anim.push(t => { flag.rotation.y = Math.sin(t * 2) * 0.3; });
   }
 
+  findShore(f) { // första vattnet från vägen, åt någotdera hållet
+    for (const df of [0, 0.01, -0.01, 0.02, -0.02, 0.04]) for (const side of [-1, 1]) {
+      const s = ((f + df + 1) % 1) * R.L;
+      for (let off = 15; off < 700; off += 10) { const p = R.pos(s, side * off); if (terrainHeight(p.x, p.z) < R.WATER - 0.5) return { s, side, off }; }
+    }
+    return null;
+  }
+
+  buildLighthouse(climb) {
+    const p = R.pos(climb.b + 30, -24), y = terrainHeight(p.x, p.z) - 0.2;
+    const parts = []; for (let i = 0; i < 6; i++) parts.push([new THREE.CylinderGeometry(1.6 - i * 0.12, 1.7 - i * 0.12, 2.6, 14), i % 2 ? 0xc0392b : 0xf5f5f5, M4(0, 1.3 + i * 2.6, 0)]);
+    parts.push([new THREE.CylinderGeometry(1.25, 1.25, 1.6, 10), 0x2b2b2b, M4(0, 17.2, 0)], [new THREE.ConeGeometry(1.5, 1.6, 10), 0xc0392b, M4(0, 18.8, 0)]);
+    const tower = new THREE.Mesh(merge(parts), lambertVC); tower.position.set(p.x, y, p.z); tower.castShadow = true; this.scene.add(tower);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff2b0 })); lamp.position.set(p.x, y + 17.2, p.z); this.scene.add(lamp);
+    const beam = new THREE.Mesh(new THREE.ConeGeometry(6, 140, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    beam.geometry.translate(0, -70, 0); beam.geometry.rotateZ(Math.PI / 2); beam.position.copy(lamp.position); this.scene.add(beam);
+    this.anim.push(t => { beam.rotation.y = t * 0.8; beam.material.opacity = 0.05 + 0.25 * (this.phase || 0); });
+    this.events.push({ s: climb.b - 200, kind: 'lighthouse', name: 'Fyren på Fyrbacken!' });
+  }
+
+  buildBoats() {
+    if (!R.GEOM_IS_KUST) return;
+    const hull = merge([[new THREE.BoxGeometry(1.6, 0.7, 6), 0xffffff, M4(0, 0.2, 0)], [new THREE.CylinderGeometry(0.06, 0.06, 8, 5), 0x999999, M4(0, 4.4, 0.4)]]);
+    const sailG = new THREE.BufferGeometry(); sailG.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0.9, 0.5, 0, 8.2, 0.5, 0, 0.9, -2.6]), 3)); sailG.computeVertexNormals();
+    const rnd = R.rng(909);
+    for (let i = 0; i < 9; i++) {
+      const sh = this.findShore(0.08 + i * 0.033); if (!sh) continue;
+      const p = R.pos(sh.s, sh.side * (sh.off + 120 + rnd() * 900));
+      const g = new THREE.Group(); g.add(new THREE.Mesh(hull, lambertVC));
+      g.add(new THREE.Mesh(sailG, new THREE.MeshLambertMaterial({ color: [0xffffff, 0xffe066, 0xff6b6b][i % 3], side: THREE.DoubleSide })));
+      g.position.set(p.x, R.WATER, p.z); g.rotation.y = rnd() * 6.28; this.scene.add(g);
+      const sp = 1 + rnd() * 2, ph = rnd() * 6;
+      this.anim.push((t, dt) => { g.translateZ(sp * (dt || 0)); g.rotation.z = Math.sin(t + ph) * 0.06; g.position.y = R.WATER + Math.sin(t * 1.2 + ph) * 0.1; });
+    }
+    this.events.push({ s: 0.12 * R.L, kind: 'sea', name: 'Havet på vänster sida – segelbåtar ute!' });
+  }
+
   buildFarMountains() {
     const rnd = R.rng(707); const B = R.BOUNDS; const cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2;
     const parts = [];
     for (let i = 0; i < 46; i++) {
-      const a = i / 46 * 6.283 + rnd() * 0.1, rr = 6200 + rnd() * 1200, h = 500 + rnd() * 700, w = 900 + rnd() * 900;
+      const a = i / 46 * 6.283 + rnd() * 0.1, rr = Math.max(B.x1 - B.x0, B.z1 - B.z0) * 0.5 + 2700 + rnd() * 1200, h = 500 + rnd() * 700, w = 900 + rnd() * 900;
       const x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
       parts.push([new THREE.ConeGeometry(w, h, 6, 1), 0x56606e, M4(x, h / 2 - 80, z, 0, rnd() * 3, 0)]);
       parts.push([new THREE.ConeGeometry(w * 0.32, h * 0.32, 6, 1), 0xf0f3f8, M4(x, h - h * 0.16 - 80 + 1, z, 0, rnd() * 3, 0)]);

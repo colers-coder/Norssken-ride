@@ -52,7 +52,9 @@ input[type=number],select{font:inherit;background:#050a20;color:#fff;border:1px 
 input[type=number]{width:84px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
 .wk{border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;cursor:pointer;background:#0a1028}
-.wk:hover{border-color:var(--cy)} .wk b{display:block;margin-bottom:4px} .wk small{opacity:.75} .wk canvas{width:100%;height:34px;margin-top:6px}
+.wk:hover{border-color:var(--cy)}
+#today .wk{border-color:var(--cy);margin-bottom:10px;background:linear-gradient(90deg,rgba(63,242,224,.12),rgba(192,60,255,.1))}
+#strava input{font:inherit;background:#050a20;color:#fff;border:1px solid #334;border-radius:8px;padding:7px;width:min(100%,260px)} .wk b{display:block;margin-bottom:4px} .wk small{opacity:.75} .wk canvas{width:100%;height:34px;margin-top:6px}
 table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
 #simbox{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:calc(max(10px,env(safe-area-inset-bottom)) + 130px);background:var(--pn);padding:8px 10px;border-radius:12px;font-size:13px}
 #loader{position:fixed;inset:0;z-index:20;background:#060a1a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
@@ -124,6 +126,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
   <button id="bFs">⛶ Helskärm</button>
   <button id="bErgUp">＋ 5%</button>
   <button id="bErgDn">－ 5%</button>
+  <button id="bSound">🔊 Ljud</button>
   <button id="bSkip" class="hidden">⏭ Nästa</button>
   <button id="bEnd">■ Avsluta</button>
 </div>
@@ -157,13 +160,24 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
   <div class="row" style="margin-top:8px">
    <label>Hastighet <select id="spdsrc"><option value="virt">Virtuell (watt + backar)</option><option value="bike">Cykelns egen</option></select></label>
    <label>Grafik <select id="quality"><option value="high">Hög</option><option value="low">Snabb</option></select></label>
+   <label>Energi <input type="number" id="carbs" min="30" max="130"> g kolhydrater/h</label>
+  </div>
+  <div class="row" style="margin-top:8px">
+   <label>Bana <select id="route"></select></label> <span class="st" id="routeDesc"></span>
   </div>
 
   <h2>3. Välj åktur</h2>
+  <div id="today"></div>
   <div class="grid" id="wklist"></div>
+
+  <h2>Strava</h2>
+  <div id="strava" class="st"></div>
 
   <h2>Historik</h2>
   <div id="hist" class="st">Inga åkturer än.</div>
+  <h2>Form och FTP</h2>
+  <canvas id="formc" style="width:100%;height:170px;display:block"></canvas>
+  <div id="formtxt" class="st"></div>
   <div id="dbg"></div>
  </div>
 </div>
@@ -184,9 +198,10 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
   <div id="sumtxt"></div>
   <div class="row" style="margin-top:16px">
    <button class="pri" id="bTcx">⬇ Ladda ner .TCX (Strava / Garmin)</button>
+   <button id="bStrava" class="pri">🟧 Ladda upp till Strava</button>
    <button id="bBack">Till start</button>
   </div>
-  <p class="st">Ladda upp filen på strava.com → Ladda upp aktivitet → Fil.</p>
+  <p class="st" id="stravaRes">Du kan också ladda ner filen och ladda upp den på strava.com → Ladda upp aktivitet → Fil.</p>
  </div>
 </div>
 

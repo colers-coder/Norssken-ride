@@ -2,6 +2,9 @@
 import * as R from './route.js';
 import { World, makeRider, nameTag, THREE } from './world.js';
 import { NOSLEEP_MP4 } from './nosleep-media.js';
+import { PLAN } from './plan.js';
+import * as Strava from './strava.js';
+import * as A from './audio.js';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -15,9 +18,13 @@ const LOG = [];
 function log(t) { LOG.push(new Date().toLocaleTimeString('sv-SE') + ' ' + t); if (LOG.length > 10) LOG.shift(); const d = $('dbg'); if (d) d.textContent = LOG.join('\n'); console.log(t); }
 
 // ---------- inställningar ----------
-const S = Object.assign({ ftp: 200, kg: 75, impct: 70, spdsrc: 'virt', quality: IOS ? 'high' : 'high' }, JSON.parse(localStorage.getItem('nr_settings') || '{}'));
+const S = Object.assign({ ftp: 200, kg: 75, impct: 70, carbs: 80, spdsrc: 'virt', quality: 'high', stravaAuto: false }, JSON.parse(localStorage.getItem('nr_settings') || '{}'));
 const saveS = () => localStorage.setItem('nr_settings', JSON.stringify(S));
-['ftp', 'kg', 'impct'].forEach(k => { $(k).value = S[k]; $(k).onchange = () => { S[k] = +$(k).value; saveS(); renderList(); }; });
+['ftp', 'kg', 'impct', 'carbs'].forEach(k => { $(k).value = S[k]; $(k).onchange = () => { S[k] = +$(k).value; saveS(); renderList(); }; });
+// bana
+Object.entries(R.ROUTES).forEach(([id, r]) => $('route').insertAdjacentHTML('beforeend', `<option value="${id}">${r.name}</option>`));
+$('route').value = R.ROUTE.id; $('routeDesc').textContent = R.ROUTE.desc;
+$('route').onchange = () => { localStorage.setItem('nr_route', $('route').value); location.reload(); };
 ['spdsrc', 'quality'].forEach(k => { $(k).value = S[k]; $(k).onchange = () => { S[k] = $(k).value; saveS(); if (k === 'quality') toast('Grafikläget gäller när du laddar om sidan'); }; });
 
 // ---------- pass ----------
@@ -25,7 +32,11 @@ const W = (min, a, b, info) => [min * 60, a, b ?? a, info];
 const CORE = `<h2>Nu: core/styrka 15–20 min</h2><ul class="st"><li>Planka 3 × 30–45 s, sidoplanka 2 × 30 s/sida</li><li>Höftlyft 3 × 12</li><li>Utfallssteg 2 × 10/ben</li><li>Rotatorkuff med gummiband 2 × 15/arm</li><li>Hoppa över övningar som gör ont eller skaver</li></ul>`;
 const HC = { cad: [95, 100], txt: 'Hög kadens 95–100 rpm, lätt motstånd' };
 const WORKOUTS = [
-  { id: 'free', name: 'Fri åkning: Fjällsjörundan', desc: '19,5 km med klättring uppför Vargberget, spurt i Norrby och sjöleden. Cykeln känner av backarna.', free: true },
+  { id: 'free', name: 'Fri åkning: ' + R.ROUTE.name, desc: R.ROUTE.desc + ' Cykeln känner av backarna.', free: true },
+  { id: 'im90', name: 'Halv-Ironman 90 km', desc: 'Långpass i Ironman-tempo med energiplan och löppåminnelse efteråt. Bäst på Kustvägen.', free: true, dist: 90000, im: true },
+  { id: 'im180', name: 'Ironman 180 km', desc: 'Hela cykeldistansen. Tävlingstempo, ät och drick var 20:e minut, spring direkt efteråt.', free: true, dist: 180000, im: true },
+  { id: 'im60', name: 'IM-tempo 60 km', desc: 'Kortare generalrepetition i Ironman-tempo med energiplan.', free: true, dist: 60000, im: true },
+  { id: 'z1_45', name: 'Lätt cykel 45 min', desc: 'Återhämtning i Z1–2 med lätt motstånd.', segs: () => [W(5, .42, .5, { txt: 'Mjuk start' }), W(35, .55, .55, { txt: 'Lätt Z1–2, ca 85–90 rpm' }), W(5, .5, .42, { txt: 'Varva ner' })] },
   { id: 'z2kad', name: 'Z2 + kadens 3×5', desc: '67 min jämn Z2 med 3 × 5 min hög kadens. Core efteråt.', after: CORE, segs: () => [W(10, .45, .55, { txt: 'Lugn uppvärmning i Z1' }), W(10, .66, .66, { txt: 'Jämn Z2, ca 85–90 rpm' }), W(5, .6, .6, HC), W(3, .55, .55, { txt: 'Lugnt' }), W(5, .6, .6, HC), W(3, .55, .55, { txt: 'Lugnt' }), W(5, .6, .6, HC), W(3, .55, .55, { txt: 'Lugnt' }), W(15, .68, .68, { txt: 'Jämn Z2 – sista biten' }), W(8, .55, .42, { txt: 'Varva ner' })] },
   { id: 'im', name: 'Ironman-tempo 3×15', desc: 'Lär kroppen din tävlingsfart. ~75 min.', segs: () => [W(10, .45, .65), W(15, S.impct / 100), W(5, .55), W(15, S.impct / 100), W(5, .55), W(15, S.impct / 100), W(10, .5, .4)] },
   { id: 'ss', name: 'Sweet spot 2×20', desc: 'Höjer FTP effektivt. ~65 min.', segs: () => [W(10, .45, .7), W(20, .9), W(5, .55), W(20, .9), W(10, .5, .4)] },
@@ -232,6 +243,12 @@ const BOTS = [
 const ghost = { name: 'IM-tempo', s: 0, d: 0, v: 8, mass: S.kg + 9, lane: -2.2, obj: makeRider(0xff4fd8, 0xff4fd8, 0x3a0d33) };
 ghost.obj.add(nameTag('IM-tempo', '#ff9ef0')); ghost.obj.traverse(o => { if (o.material && !o.isSprite) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.55; } }); scene.add(ghost.obj);
 
+const pbGhost = { name: 'Ditt PB', s: 0, d: 0, v: 0, lane: -1.3, obj: makeRider(0xffd700, 0xffd700, 0x5a4500) };
+pbGhost.obj.add(nameTag('Ditt PB', '#ffe680')); pbGhost.obj.traverse(o => { if (o.material && !o.isSprite) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.5; } });
+pbGhost.obj.visible = false; scene.add(pbGhost.obj);
+const PBT = JSON.parse(localStorage.getItem('nr_pbtrace') || '{}');
+const pbKey = sg => R.PB_PREFIX + sg.id;
+
 function placeBots(spread = true) {
   BOTS.forEach((b, i) => { b.d = player.d + (spread ? -120 + i * 110 : 0) + (i % 2 ? 30 : 0); b.s = ((b.d % R.L) + R.L) % R.L; b.v = 8; b.rel = Math.sign(wrapD(b.s - player.s)); });
   ghost.d = player.d; ghost.s = player.s; ghost.v = 8;
@@ -250,9 +267,9 @@ let lastGrade = null, lastGradeT = 0, lastErgT = 0;
 
 function startRide(w) {
   if (B.status !== 'ok' && !sim.on) { pendingWk = w; $('nobike').classList.remove('hidden'); return; }
-  keepAwake();
+  keepAwake(); A.initAudio();
   player.mass = S.kg + 9; player.d = 0.5; player.s = 0.5; player.v = 0; world._cam = null;
-  Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false });
+  Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, brickToast: false, beepIdx: -1 });
   minBuf = []; lastGrade = null; placeBots(true);
   ['start'].forEach(id => $(id).classList.add('hidden'));
   ['hud', 'ctrl', 'chips', 'riders', 'bottom'].forEach(id => $(id).classList.remove('hidden'));
@@ -277,7 +294,7 @@ function applyTarget(force) {
 }
 function endRide() {
   if (!ride.on) return;
-  ride.on = false; $('fuel').classList.add('hidden'); $('wait').classList.add('hidden'); $('seg').classList.add('hidden');
+  ride.on = false; A.wind(0); $('fuel').classList.add('hidden'); $('wait').classList.add('hidden'); $('seg').classList.add('hidden');
   ['hud', 'ctrl', 'chips', 'riders', 'bottom', 'simbox'].forEach(id => $(id).classList.add('hidden'));
   if (B.cp && B.feat.power) setTargetPower(80);
   else if (B.cp && B.feat.sim) setGrade(0);
@@ -291,7 +308,9 @@ function endRide() {
   if (ride.wk.ramp && ride.maxMin > 0) { const nf = Math.round(ride.maxMin * 0.75); extra = `<p style="font-size:22px">Bästa minuten: <b>${Math.round(ride.maxMin)} W</b> → ny FTP <b style="color:var(--cy)">${nf} W</b></p>`; S.ftp = nf; $('ftp').value = nf; saveS(); }
   const imW = S.ftp * S.impct / 100, imH = 180 / (speedForPower(imW, 0, S.kg + 9) * 3.6);
   const segHtml = ride.segRes.length ? '<h2>Segment</h2><table>' + ride.segRes.map(x => `<tr><td>${x.icon} ${x.name}</td><td><b>${fmt(x.t)}</b></td><td>${x.pb ? '🥇 Nytt personbästa' : 'PB ' + fmt(x.best)}</td></tr>`).join('') + '</table>' : '';
-  $('sumtxt').innerHTML = extra + (ride.wk.after || '') + `<table>
+  const brick = ride.wk.im ? `<h2>🏃 Brick-pass nu</h2><p class="st">Byt till löparskor direkt och spring 15–20 min lugnt (Z2). Benen ska vänja sig vid att springa på trötta cykelben – precis som på Ironman.</p>` : '';
+  const fuelTxt = ride.wk.im ? `<p class="st">Energi: ${ride.fuel} intag av ${ride.fuel + ride.fuelMissed} påminnelser ≈ ${Math.round(ride.fuel * S.carbs / 3)} g kolhydrater (mål ${S.carbs} g/h).</p>` : '';
+  $('sumtxt').innerHTML = extra + brick + (ride.wk.after || '') + fuelTxt + `<table>
    <tr><td>Tid</td><td><b>${fmt(r.length)}</b></td><td>Distans</td><td><b>${km.toFixed(2)} km</b></td></tr>
    <tr><td>Snittwatt</td><td><b>${Math.round(avg)} W</b></td><td>Normaliserad (NP)</td><td><b>${Math.round(np)} W</b></td></tr>
    <tr><td>Snittpuls</td><td><b>${ahr}</b></td><td>Maxpuls</td><td><b>${mhr}</b></td></tr>
@@ -300,9 +319,13 @@ function endRide() {
    <tr><td>Energiintag</td><td><b>${ride.fuel} av ${ride.fuel + ride.fuelMissed}</b></td><td>Varv</td><td><b>${ride.lap}</b></td></tr></table>${segHtml}
    <p class="st">Ironman-prognos cykel: ${Math.round(imW)} W på plan väg ≈ ${imH.toFixed(1)} h för 180 km (grov uppskattning).</p>`;
   const h = JSON.parse(localStorage.getItem('nr_hist') || '[]');
-  h.push({ date: new Date().toLocaleDateString('sv-SE'), name: ride.wk.name, sec: r.length, km: km.toFixed(1), avg: Math.round(avg), np: Math.round(np), tss });
+  h.push({ date: new Date().toLocaleDateString('sv-SE'), name: ride.wk.name, route: R.ROUTE.name, sec: r.length, km: km.toFixed(1), avg: Math.round(avg), np: Math.round(np), tss, ftp: S.ftp });
   localStorage.setItem('nr_hist', JSON.stringify(h));
+  lastSummary = { name: `${ride.wk.name} – ${R.ROUTE.name}`, desc: `NORRSKEN Ride · ${km.toFixed(1)} km · NP ${Math.round(np)} W · TSS ${tss}${ride.segRes.filter(x => x.pb).length ? ' · ' + ride.segRes.filter(x => x.pb).map(x => '🥇 ' + x.name + ' ' + fmt(x.t)).join(', ') : ''}` };
+  $('bStrava').disabled = false; $('bStrava').textContent = '🟧 Ladda upp till Strava';
+  $('stravaRes').innerHTML = 'Du kan också ladda ner filen och ladda upp den på strava.com → Ladda upp aktivitet → Fil.';
   $('sum').classList.remove('hidden');
+  if (S.stravaAuto && Strava.connected()) uploadStrava();
 }
 $('bEnd').onclick = endRide;
 $('bPause').onclick = () => { ride.paused = !ride.paused; $('bPause').textContent = ride.paused ? '▶ Fortsätt' : '⏸ Paus'; };
@@ -313,6 +336,8 @@ $('bSkip').onclick = () => { if (ride.segs) { ride.segIdx++; ride.segT = 0; if (
 $('bBack').onclick = () => { $('sum').classList.add('hidden'); $('start').classList.remove('hidden'); renderList(); };
 $('simr').oninput = e => { sim.w = +e.target.value; $('simw').textContent = sim.w; };
 addEventListener('keydown', e => { if (!sim.on) return; if (e.key === 'ArrowUp') sim.w = Math.min(600, sim.w + 10); if (e.key === 'ArrowDown') sim.w = Math.max(0, sim.w - 10); $('simr').value = sim.w; $('simw').textContent = sim.w; });
+$('bSound').textContent = A.sound.on ? '🔊 Ljud' : '🔇 Ljud';
+$('bSound').onclick = () => { A.initAudio(); $('bSound').textContent = A.sound.toggle() ? '🔊 Ljud' : '🔇 Ljud'; };
 $('fuel').onclick = () => { ride.fuel++; $('fuel').classList.add('hidden'); toast('👍 Bra! Magen tränas för Ironman'); clearTimeout(fuelTimer); };
 let fuelTimer = 0;
 
@@ -322,10 +347,13 @@ const PB = JSON.parse(localStorage.getItem('nr_pb') || '{}');
 function events(prevD) {
   const d = player.d;
   for (const sg of R.SEGMENTS) {
-    if (crossed(prevD, d, sg.a)) { ride.segActive[sg.id] = { t0: ride.t }; toast(`${sg.icon} ${sg.name} – start!`); }
+    if (crossed(prevD, d, sg.a)) { ride.segActive[sg.id] = { t0: ride.t, trace: [0] }; toast(`${sg.icon} ${sg.name} – start!${PBT[pbKey(sg)] ? ' Jaga ditt PB!' : ''}`); A.beep(988, 0.25); }
+    const act = ride.segActive[sg.id];
+    if (act) { const done = wrapD(player.s - sg.a); while (act.trace.length * 10 <= done && done < sg.b - sg.a + 5) act.trace.push(Math.round((ride.t - act.t0) * 10) / 10); }
     if (crossed(prevD, d, sg.b) && ride.segActive[sg.id]) {
-      const t = ride.t - ride.segActive[sg.id].t0; delete ride.segActive[sg.id];
-      const best = PB[sg.id]; const pb = !best || t < best; if (pb) { PB[sg.id] = t; localStorage.setItem('nr_pb', JSON.stringify(PB)); }
+      const t = ride.t - ride.segActive[sg.id].t0, trace = ride.segActive[sg.id].trace; delete ride.segActive[sg.id];
+      const k = pbKey(sg), best = PB[k]; const pb = !best || t < best;
+      if (pb) { PB[k] = t; localStorage.setItem('nr_pb', JSON.stringify(PB)); PBT[k] = trace; try { localStorage.setItem('nr_pbtrace', JSON.stringify(PBT)); } catch (e) { } A.chime(); }
       ride.segRes.push({ name: sg.name, icon: sg.icon, t, pb, best: best || t });
       toast(`${sg.icon} ${sg.name}: ${fmt(t)}${pb ? ' – 🥇 personbästa!' : ` (PB ${fmt(best)})`}`);
     }
@@ -333,14 +361,17 @@ function events(prevD) {
   if (crossed(prevD, d, 0.5) && d > 10) { ride.lap++; toast(`🏁 Varv ${ride.lap} klart!`); ride.evDone.clear(); }
   for (const ev of world.events) {
     const key = ev.kind + ev.s;
-    if (!ride.evDone.has(key) && crossed(prevD, d, ev.s - 70)) { ride.evDone.add(key); toast((ev.kind === 'moose' ? '🫎 ' : ev.kind === 'crowd' ? '📣 ' : '🐄 ') + ev.name); }
+    if (!ride.evDone.has(key) && crossed(prevD, d, ev.s - 70)) {
+      ride.evDone.add(key); toast(({ moose: '🫎 ', crowd: '📣 ', cows: '🐄 ', lighthouse: '🗼 ', sea: '⛵ ' })[ev.kind] + ev.name);
+      if (ev.kind === 'crowd') { A.cheer(7); setTimeout(() => A.cheer(6), 6500); }
+    }
   }
   const z = R.zoneAt(player.s); if (ride.zone !== z.name) { if (ride.zone) toast('Välkommen till ' + z.name); ride.zone = z.name; }
   if (!ride.auroraToast && ride.t > 25 * 60) { ride.auroraToast = true; toast('✨ Norrskenet tänds på himlen …'); }
-  if (ride.t > ride.nextFuel) { ride.nextFuel += 20 * 60; $('fuel').classList.remove('hidden'); fuelTimer = setTimeout(() => { if (!$('fuel').classList.contains('hidden')) { ride.fuelMissed++; $('fuel').classList.add('hidden'); } }, 90000); }
+  if (ride.t > ride.nextFuel) { ride.nextFuel += 20 * 60; $('fuel').textContent = `🍌 Dags att äta: ca ${Math.round(S.carbs / 3)} g kolhydrater + drick. Tryck när du gjort det`; $('fuel').classList.remove('hidden'); A.beep(660, 0.15); A.beep(880, 0.2, 0.22, 0.18); fuelTimer = setTimeout(() => { if (!$('fuel').classList.contains('hidden')) { ride.fuelMissed++; $('fuel').classList.add('hidden'); } }, 90000); }
   for (const b of BOTS) {
     const rel = Math.sign(wrapD(b.s - player.s));
-    if (b.rel > 0 && rel < 0 && Math.abs(wrapD(b.s - player.s)) < 30) { ride.passes++; toast(`💪 Du körde om ${b.name}!`); }
+    if (b.rel > 0 && rel < 0 && Math.abs(wrapD(b.s - player.s)) < 30) { ride.passes++; toast(`💪 Du körde om ${b.name}!`); A.whoosh(); }
     if (b.rel < 0 && rel > 0 && Math.abs(wrapD(b.s - player.s)) < 30) toast(`${b.name} körde om dig – häng på rulle!`);
     b.rel = rel;
   }
@@ -354,7 +385,7 @@ function step(dt) {
   if (sim.on) {
     const want = ride.segs ? curTargetW() + Math.sin(ride.t / 3) * 6 : sim.w;
     live.p += (want - live.p) * Math.min(1, dt * 3); live.cad = live.p > 5 ? (ride.segs?.[ride.segIdx]?.[3]?.cad ? 97 : 86) + Math.sin(ride.t / 7) * 3 : 0;
-    const hrT = 60 + (live.p / S.ftp) * 110; H.bpm = H.bpm ? H.bpm + (hrT - H.bpm) * dt / 25 : 70; H.last = now();
+    const hrT = Math.min(182, 60 + (live.p / S.ftp) * 110); H.bpm = H.bpm ? H.bpm + (hrT - H.bpm) * dt / 25 : 70; H.last = now();
   }
   const fresh = sim.on || bikeFresh();
   ride.waiting = !fresh;
@@ -384,7 +415,7 @@ function step(dt) {
     if (s && ride.segT >= s[0]) {
       ride.segIdx++; ride.segT = 0;
       if (ride.segIdx >= ride.segs.length) { toast('Passet klart! 🎉'); endRide(); return; }
-      applyTarget(true); const n = ride.segs[ride.segIdx]; toast(`${n[3]?.txt ? n[3].txt + ' · ' : ''}${Math.round(n[1] * S.ftp * ride.adj)} W i ${fmt(n[0])}`);
+      applyTarget(true); A.beep(1046, 0.35, 0.25); const n = ride.segs[ride.segIdx]; toast(`${n[3]?.txt ? n[3].txt + ' · ' : ''}${Math.round(n[1] * S.ftp * ride.adj)} W i ${fmt(n[0])}`);
     } else if (s && s[1] !== s[2]) { ergAcc += dt; if (ergAcc > 3) { ergAcc = 0; applyTarget(false); } }
   } else if (B.cp && !sim.on) { // fri åkning: skicka lutning
     const g = Math.round((R.grade(player.s) * ride.adj - (ride.draft ? 0.8 : 0)) * 10) / 10, t = now();
@@ -395,6 +426,14 @@ function step(dt) {
     }
   }
   events(prevD);
+  if (ride.wk && ride.wk.dist) {
+    const left = ride.wk.dist - player.d;
+    if (!ride.brickToast && left < 2000) { ride.brickToast = true; toast('2 km kvar – ställ fram löparskorna för brick-passet!'); }
+    if (left <= 0) { toast('🏁 ' + (ride.wk.dist / 1000) + ' km klart!'); A.chime(); endRide(); return; }
+  }
+  if (ride.segs) { // pip 3-2-1 före intervallbyte
+    const s = ride.segs[ride.segIdx]; if (s) { const left = s[0] - ride.segT, n = Math.ceil(left); if (left < 3.05 && n !== ride.beepIdx && n > 0) { ride.beepIdx = n; A.beep(660, 0.12); } if (left > 3.1) ride.beepIdx = -1; }
+  }
 }
 function sample() {
   const hr = curHR();
@@ -409,13 +448,39 @@ function curHR() {
 }
 
 // ---------- TCX ----------
-$('bTcx').onclick = () => {
-  const r = ride.rec; if (!r.length) return; const iso = t => new Date(t).toISOString();
+function buildTCX() {
+  const r = ride.rec; if (!r.length) return null; const iso = t => new Date(t).toISOString();
   const tp = r.map(x => `<Trackpoint><Time>${iso(x.ts)}</Time><AltitudeMeters>${x.alt.toFixed(1)}</AltitudeMeters><DistanceMeters>${x.d.toFixed(1)}</DistanceMeters>${x.hr ? `<HeartRateBpm><Value>${x.hr}</Value></HeartRateBpm>` : ''}<Cadence>${x.c}</Cadence><Extensions><ns3:TPX><ns3:Watts>${x.p}</ns3:Watts></ns3:TPX></Extensions></Trackpoint>`).join('');
   const xml = `<?xml version="1.0" encoding="UTF-8"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2"><Activities><Activity Sport="Biking"><Id>${iso(r[0].ts)}</Id><Lap StartTime="${iso(r[0].ts)}"><TotalTimeSeconds>${r.length}</TotalTimeSeconds><DistanceMeters>${r[r.length - 1].d.toFixed(1)}</DistanceMeters><Calories>0</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>${tp}</Track></Lap><Notes>NORRSKEN Ride – ${ride.wk.name}</Notes></Activity></Activities></TrainingCenterDatabase>`;
+  return xml;
+}
+function downloadTCX() {
+  const xml = buildTCX(); if (!xml) return; const r = ride.rec;
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([xml], { type: 'application/xml' }));
   a.download = `norrsken-${new Date(r[0].ts).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.tcx`; a.click();
-};
+}
+$('bTcx').onclick = downloadTCX;
+let lastSummary = null;
+async function uploadStrava() {
+  const out = $('stravaRes'), btn = $('bStrava');
+  if (!Strava.connected()) { out.innerHTML = 'Strava är inte kopplat än. Gå till start och följ stegen under <b>Strava</b>.'; return; }
+  const xml = buildTCX(); if (!xml) return;
+  btn.disabled = true; btn.textContent = 'Laddar upp …';
+  try {
+    const res = await Strava.upload(xml, lastSummary.name, lastSummary.desc);
+    btn.textContent = '✓ Uppladdad';
+    out.innerHTML = res.url ? `✓ Klart! <a href="${res.url}" target="_blank" rel="noopener">Öppna aktiviteten på Strava</a>` : '✓ Uppladdad. Strava behandlar den fortfarande – den dyker upp om en stund.';
+    log('Strava: uppladdad');
+  } catch (e) {
+    btn.disabled = false; btn.textContent = '🟧 Försök igen';
+    const m = errTxt(e);
+    out.innerHTML = /Failed to fetch|Load failed|NetworkError/i.test(m)
+      ? 'Webbläsaren fick inte kontakt med Strava. Kontrollera internet och försök igen, eller ladda ner filen och ladda upp den på strava.com.'
+      : `Strava svarade: ${m}. Du kan ladda ner filen och ladda upp den själv.`;
+    log('Strava-fel: ' + m);
+  }
+}
+$('bStrava').onclick = uploadStrava;
 
 // ---------- HUD ----------
 let toastT = 0;
@@ -439,6 +504,10 @@ function hud() {
     const ct = s && s[3] && s[3].cad; $('cad').style.color = ct ? (live.cad >= ct[0] && live.cad <= ct[1] + 3 ? '#7dff6a' : '#ffd84f') : ''; $('cadt').textContent = ct ? `mål ${ct[0]}–${ct[1]}` : (s && s[3]?.txt || '');
     $('intv').textContent = s ? `${ride.segIdx + 1}/${ride.segs.length} · ${fmt(s[0] - ride.segT)} kvar` : '';
     drawSegs($('wkbar'), ride.segs, ride.segs.slice(0, ride.segIdx).reduce((a, x) => a + x[0], 0) + ride.segT);
+  } else if (ride.wk && ride.wk.im) {
+    const tw = S.ftp * S.impct / 100, left = Math.max(0, ride.wk.dist - player.d);
+    $('target').textContent = `IM-tempo ${Math.round(tw)} W`; $('pw').style.color = Math.abs(P - tw) < tw * 0.07 ? '#7dff6a' : P < tw ? '#ffd84f' : '#ff7a7a';
+    $('intv').textContent = `${(left / 1000).toFixed(1)} km kvar · ${fmt(left / Math.max(3, player.v))}`; $('cadt').textContent = '';
   } else { $('target').textContent = B.feat.sim && B.cp ? 'Backar på cykeln' : B.feat.res && B.cp ? 'Motstånd följer backar' : 'Fri åkning'; $('pw').style.color = ''; $('intv').textContent = ''; $('cadt').textContent = ''; }
   // status
   if (sim.on) chip('dBike', 'tBike', 'ok', 'Simulator');
@@ -459,7 +528,9 @@ function hud() {
   if (act) {
     const done = wrapD(player.s - act.a), len = act.b - act.a, left = Math.max(0, len - done), t = ride.t - ride.segActive[act.id].t0;
     $('seg').classList.remove('hidden'); $('seg').style.color = act.color; $('segN').textContent = `${act.icon} ${act.name}`;
-    $('segT').textContent = `${fmt(t)} · ${(left / 1000).toFixed(2)} km kvar${PB[act.id] ? ' · PB ' + fmt(PB[act.id]) : ''}`; $('segB').style.width = Math.min(100, done / len * 100) + '%';
+    const tr = PBT[pbKey(act)], i = Math.floor(done / 10);
+    const vs = tr && tr[i] != null ? (t - tr[i]) : null;
+    $('segT').innerHTML = `${fmt(t)} · ${(left / 1000).toFixed(2)} km kvar${vs != null ? ` · <b style="color:${vs <= 0 ? '#7dff6a' : '#ff8a8a'}">${vs <= 0 ? '−' : '+'}${Math.abs(vs).toFixed(1)} s mot PB</b>` : PB[pbKey(act)] ? ' · PB ' + fmt(PB[pbKey(act)]) : ''}`; $('segB').style.width = Math.min(100, done / len * 100) + '%';
   } else $('seg').classList.add('hidden');
   // cyklister
   const list = BOTS.map(b => ({ n: b.name, g: wrapD(b.s - player.s) })).concat([{ n: 'IM-tempo', g: wrapD(ghost.s - player.s) }]).sort((a, b) => b.g - a.g);
@@ -486,7 +557,52 @@ function drawSegs(c, segs, pos) {
   segs.forEach(s => { const x0 = t / tot * w, x1 = (t + s[0]) / tot * w; x.beginPath(); x.moveTo(x0, h); x.lineTo(x0, h - s[1] / mx * h); x.lineTo(x1, h - s[2] / mx * h); x.lineTo(x1, h); x.closePath(); x.fillStyle = zoneColor((s[1] + s[2]) / 2); x.globalAlpha = 0.85; x.fill(); x.globalAlpha = 1; t += s[0]; });
   if (pos >= 0) { const px = pos / tot * w; x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(0, 0, px, h); x.fillStyle = '#fff'; x.fillRect(px - 1, 0, 3, h); }
 }
+const DAYS = ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'];
+function renderToday() {
+  const el = $('today'), today = new Date().toLocaleDateString('sv-SE');
+  const p = PLAN.find(x => x.date === today) || PLAN.filter(x => x.date > today).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (!p) { el.innerHTML = '<p class="st">Ingen kommande cykeldag i träningsplanen just nu.</p>'; return; }
+  const w = WORKOUTS.find(x => x.id === p.wk); const d = new Date(p.date + 'T12:00');
+  const when = p.date === today ? '<span style="color:var(--cy)">IDAG</span>' : `NÄSTA CYKELPASS · ${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`;
+  el.innerHTML = `<div class="wk"><b>📅 ${when} · ${p.title}</b><small>${p.note}${w ? ' Tryck för att starta.' : ''}</small><canvas></canvas></div>`;
+  const card = el.querySelector('.wk'); if (w) card.onclick = () => startRide(w);
+  const c = el.querySelector('canvas'); requestAnimationFrame(() => { c.width = c.clientWidth * 2; c.height = c.clientHeight * 2; if (w && w.segs) drawSegs(c, w.segs(), -1); else drawProfile(c); });
+}
+function renderStrava() {
+  const el = $('strava'), c = Strava.cfg();
+  if (Strava.connected()) {
+    el.innerHTML = `<span class="ok">✓ Kopplad till Strava${c.athlete ? ' (' + c.athlete + ')' : ''}.</span> <label><input type="checkbox" id="stAuto" ${S.stravaAuto ? 'checked' : ''}> Ladda upp automatiskt efter varje åktur</label> <a href="#" id="stOff">Koppla bort</a>`;
+    $('stAuto').onchange = e => { S.stravaAuto = e.target.checked; saveS(); };
+    $('stOff').onclick = e => { e.preventDefault(); Strava.disconnect(); renderStrava(); };
+    return;
+  }
+  el.innerHTML = `Engångsinställning, ca 3 minuter:
+   <ol><li>Öppna <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a> och skapa en app. Namn: <b>Norrsken Ride</b>, kategori: Training, webbplats: <b>${location.origin + location.pathname}</b>, <b>Authorization Callback Domain: ${location.hostname}</b>.</li>
+   <li>Kopiera <b>Client ID</b> och <b>Client Secret</b> hit. De sparas bara i den här webbläsaren.</li></ol>
+   <div class="row"><input id="stId" placeholder="Client ID" value="${c.id || ''}" inputmode="numeric"><input id="stSec" placeholder="Client Secret" value="${c.secret || ''}" type="password"><button class="pri" id="stGo">Koppla Strava</button></div>`;
+  $('stGo').onclick = () => { const id = $('stId').value, sec = $('stSec').value; if (!id || !sec) return toast('Fyll i både Client ID och Client Secret'); Strava.setApp(id, sec); Strava.authorize(); };
+}
+function renderForm() {
+  const h = JSON.parse(localStorage.getItem('nr_hist') || '[]'), c = $('formc');
+  const D = Math.min(2, devicePixelRatio || 1); c.width = c.clientWidth * D; c.height = c.clientHeight * D;
+  const x = c.getContext('2d'), w = c.width, hh = c.height; x.clearRect(0, 0, w, hh);
+  if (!h.length) { $('formtxt').textContent = 'Kurvan fylls på efter dina första åkturer.'; return; }
+  const day = s => Math.floor(new Date(s + 'T12:00').getTime() / 864e5), today = day(new Date().toLocaleDateString('sv-SE'));
+  const N = 90, tss = new Float32Array(N + 1); h.forEach(r => { const i = day(r.date) - (today - N); if (i >= 0 && i <= N) tss[i] += r.tss || 0; });
+  let ctl = 0, atl = 0; const C = [], Aa = [], F = [];
+  for (let i = 0; i <= N; i++) { F.push(ctl - atl); ctl += (tss[i] - ctl) / 42; atl += (tss[i] - atl) / 7; C.push(ctl); Aa.push(atl); }
+  const mx = Math.max(20, ...C, ...Aa) * 1.15, Y = v => hh * 0.62 - v / mx * hh * 0.55, X = i => i / N * w;
+  x.strokeStyle = 'rgba(255,255,255,.1)'; x.beginPath(); x.moveTo(0, Y(0)); x.lineTo(w, Y(0)); x.stroke();
+  F.forEach((f, i) => { x.fillStyle = f >= 0 ? 'rgba(125,255,106,.45)' : 'rgba(255,138,138,.45)'; const y0 = hh * 0.82, sc = hh * 0.15 / Math.max(10, mx * 0.5); x.fillRect(X(i), y0, Math.max(1, w / N - 1), -f * sc); });
+  const line = (arr, col) => { x.strokeStyle = col; x.lineWidth = 2 * D; x.beginPath(); arr.forEach((v, i) => i ? x.lineTo(X(i), Y(v)) : x.moveTo(X(i), Y(v))); x.stroke(); };
+  line(C, '#4fa8ff'); line(Aa, '#ff4fd8');
+  const ftps = h.filter(r => r.ftp); x.fillStyle = '#ffd84f'; x.font = `${11 * D}px system-ui`;
+  let lastF = 0; ftps.forEach(r => { const i = day(r.date) - (today - N); if (i >= 0 && r.ftp !== lastF) { x.fillText(r.ftp + ' W', Math.min(w - 40 * D, X(i)), 12 * D); lastF = r.ftp; } });
+  const tsb = F[N];
+  $('formtxt').innerHTML = `<span style="color:#4fa8ff">■ Kondition (CTL) ${C[N].toFixed(0)}</span> · <span style="color:#ff4fd8">■ Trötthet (ATL) ${Aa[N].toFixed(0)}</span> · <span style="color:${tsb >= 0 ? '#7dff6a' : '#ff8a8a'}">■ Form (TSB) ${tsb.toFixed(0)}</span> · <span style="color:#ffd84f">FTP ${S.ftp} W</span><br>Senaste 90 dagarna, bara cykelpass i appen. Form över 0 = utvilad, under −20 = tungt belastad.`;
+}
 function renderList() {
+  renderToday(); renderStrava(); setTimeout(renderForm, 50);
   const g = $('wklist'); g.innerHTML = '';
   WORKOUTS.forEach(w => {
     const d = document.createElement('div'); d.className = 'wk';
@@ -495,7 +611,7 @@ function renderList() {
   });
   const h = JSON.parse(localStorage.getItem('nr_hist') || '[]');
   if (h.length) $('hist').innerHTML = '<table><tr><th>Datum</th><th>Åktur</th><th>Tid</th><th>km</th><th>Snitt W</th><th>NP</th><th>TSS</th></tr>' + h.slice(-12).reverse().map(r => `<tr><td>${r.date}</td><td>${r.name}</td><td>${fmt(r.sec)}</td><td>${r.km}</td><td>${r.avg}</td><td>${r.np}</td><td>${r.tss}</td></tr>`).join('') + '</table>';
-  const pbs = R.SEGMENTS.filter(s => PB[s.id]).map(s => `${s.icon} ${s.name} ${fmt(PB[s.id])}`).join(' · ');
+  const pbs = R.SEGMENTS.filter(s => PB[pbKey(s)]).map(s => `${s.icon} ${s.name} ${fmt(PB[pbKey(s)])}`).join(' · ');
   if (pbs) $('hist').insertAdjacentHTML('beforeend', `<p>Personbästa: ${pbs}</p>`);
 }
 
@@ -522,7 +638,17 @@ function loop() {
   placeObj(player, dt, ride.on ? live.cad : 80);
   for (const b of BOTS) placeObj(b, dt, b.v > 0.5 ? 85 : 0);
   placeObj(ghost, dt, 88);
-  const phase = ride.on ? R.smooth(25 * 60, 35 * 60, ride.t) : 0.2 + 0.8 * R.smooth(0.3, 1, (Math.sin(T * 0.05) + 1) / 2) * 0;
+  // spökåkare från ditt PB på aktivt segment
+  const actSeg = ride.on && R.SEGMENTS.find(sg => ride.segActive[sg.id] && PBT[pbKey(sg)]);
+  if (actSeg) {
+    const tr = PBT[pbKey(actSeg)], el = ride.t - ride.segActive[actSeg.id].t0;
+    let i = 0; while (i < tr.length - 1 && tr[i + 1] <= el) i++;
+    const f = i < tr.length - 1 ? (el - tr[i]) / Math.max(0.1, tr[i + 1] - tr[i]) : 0;
+    pbGhost.s = ((actSeg.a + Math.min(actSeg.b - actSeg.a, (i + Math.min(1, f)) * 10)) % R.L + R.L) % R.L;
+    pbGhost.obj.visible = true; placeObj(pbGhost, dt, 90);
+  } else pbGhost.obj.visible = false;
+  if (ride.on) A.wind(player.v);
+  const phase = R.ROUTE.night ? 1 : ride.on ? R.smooth(25 * 60, 35 * 60, ride.t) : 0;
   world.setPhase(phase);
   world.update(T, dt, player, R.elev(player.s) > 165 ? 1 : 0);
   hudAcc += dt; if (ride.on && hudAcc > 0.15) { hudAcc = 0; hud(); }
@@ -538,8 +664,10 @@ function loop() {
   await world.build((name, f) => { $('ltxt').textContent = 'Bygger världen: ' + name + ' …'; $('lbar').style.width = Math.round(f * 100) + '%'; });
   $('loader').classList.add('hidden'); $('start').classList.remove('hidden');
   placeBots(true); renderList();
+  const sr = await Strava.handleRedirect();
+  if (sr) { if (sr.ok) { toast('✓ Strava kopplat' + (sr.name ? ' – hej ' + sr.name + '!' : '')); log('Strava kopplat'); } else { toast('Strava: ' + sr.error); log('Strava: ' + sr.error); } renderStrava(); }
   if (IOS && !navigator.bluetooth) setConn('På iPhone: öppna sidan i appen <a href="https://apps.apple.com/app/id1492822055">Bluefy</a> för att kunna ansluta cykeln. Simulatorn fungerar här.', false);
   else if (!navigator.bluetooth) setConn('Den här webbläsaren saknar Bluetooth. Använd Chrome/Edge på datorn eller Bluefy på iPhone.', false);
   requestAnimationFrame(loop);
-  window.__nr = { ride, player, startRide, WORKOUTS, sim, step, sample, hud, world, BOTS }; // för test
+  window.__nr = { L: R.L, ride, player, startRide, WORKOUTS, sim, step, sample, hud, world, BOTS }; // för test
 })();

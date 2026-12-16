@@ -8,4 +8,6 @@ Egen inomhuscykel-app för BH Fitness Smart Bike Lyon (Bluetooth FTMS).
 
 Fjällsjörundan (19,5 km, påhittad) i 3D med three.js: by, sjöar, skog, klättringen Vargberget, odlingslandskap, andra cyklister att köra om, segment med personbästa, älgar, publik och norrsken efter 30 minuter.
 
+Banor: Fjällsjörundan, Norrskensnatten och Kustvägen (välj på startsidan). Veckans cykelpass ligger i `plan.js`. Strava-uppladdning kräver en egen Strava API-app (instruktioner på startsidan).
+
 Filer: `index.html` (gränssnitt), `app.js` (Bluetooth, pass, fysik, händelser), `world.js` (3D-världen), `route.js` (banan), `vendor/` (three.js).
