@@ -1,10 +1,11 @@
 // Ljud med Web Audio: vind efter fart, publik, pip och fanfar. Inga ljudfiler behövs.
 let ctx = null, master = null, windG = null, windF = null;
 let on = JSON.parse(localStorage.getItem('nr_sound') ?? 'true');
-export const sound = { get on() { return on; }, toggle() { on = !on; localStorage.setItem('nr_sound', JSON.stringify(on)); if (master) master.gain.value = on ? 0.9 : 0; return on; } };
+export const sound = { get on() { return on; }, toggle() { on = !on; localStorage.setItem('nr_sound', JSON.stringify(on)); if (master) master.gain.value = on ? 1.4 : 0; return on; } };
 function noise(seconds, brown) {
   const b = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate), d = b.getChannelData(0); let last = 0;
   for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w; }
+  let mx = 0; for (let i = 0; i < d.length; i++) mx = Math.max(mx, Math.abs(d[i])); if (mx > 0) for (let i = 0; i < d.length; i++) d[i] *= 0.9 / mx; // normalisera så att det hörs
   return b;
 }
 let white = null, roadG = null, roadF = null, unlockEl = null;
@@ -32,13 +33,16 @@ export function say(text, opt = {}) {
   const u = new SpeechSynthesisUtterance(text + '!'); if (voice) u.voice = voice; u.lang = voice ? voice.lang : 'en-US';
   u.pitch = opt.pitch ?? 0.45; u.rate = opt.rate ?? 0.85; u.volume = 1; speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
+let an = null;
+export function level() { if (!ctx) return 0; if (!an) { an = ctx.createAnalyser(); an.fftSize = 2048; master.connect(an); } const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); let q = 0; for (const x of d) q += x * x; return Math.sqrt(q / d.length); }
 export const state = () => ctx ? ctx.state : 'inte startat';
 export function initAudio() {
   unlock();
   try { if (window.speechSynthesis && !ctx) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) { } // låser upp talet på iPhone
   if (ctx) return;
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-  ctx = new AC(); master = ctx.createGain(); master.gain.value = on ? 0.9 : 0; master.connect(ctx.destination);
+  ctx = new AC(); master = ctx.createGain(); master.gain.value = on ? 1.4 : 0;
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6; master.connect(comp).connect(ctx.destination);
   white = noise(3, false);
   const src = ctx.createBufferSource(); src.buffer = noise(4, true); src.loop = true;
   windF = ctx.createBiquadFilter(); windF.type = 'lowpass'; windF.frequency.value = 400;
@@ -61,13 +65,13 @@ export function bird() {
     o.connect(g).connect(master); o.start(s); o.stop(s + 0.12);
   }
 }
-export function wind(v) { if (!ctx) return; const k = Math.min(1, v / 14), t = ctx.currentTime; windG.gain.setTargetAtTime(0.06 + 0.4 * k * k, t, 0.4); windF.frequency.setTargetAtTime(300 + k * 1300, t, 0.4); roadG.gain.setTargetAtTime(0.25 * Math.min(1, v / 8), t, 0.3); roadF.frequency.setTargetAtTime(120 + v * 12, t, 0.3); }
-export function beep(f = 880, d = 0.12, vol = 0.22, when = 0) {
+export function wind(v) { if (!ctx) return; const k = Math.min(1, v / 14), t = ctx.currentTime; windG.gain.setTargetAtTime(0.05 + 0.3 * k * k, t, 0.4); windF.frequency.setTargetAtTime(300 + k * 1300, t, 0.4); roadG.gain.setTargetAtTime(0.18 * Math.min(1, v / 8), t, 0.3); roadF.frequency.setTargetAtTime(120 + v * 12, t, 0.3); }
+export function beep(f = 880, d = 0.12, vol = 0.45, when = 0) {
   if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + when;
   o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + d);
   o.connect(g).connect(master); o.start(t); o.stop(t + d + 0.05);
 }
-export function chime() { [523, 659, 784, 1046].forEach((f, i) => beep(f, 0.4, 0.18, i * 0.11)); }
+export function chime() { [523, 659, 784, 1046].forEach((f, i) => beep(f, 0.4, 0.4, i * 0.11)); }
 export function cheer(sec = 5) {
   if (!ctx) return; const t = ctx.currentTime;
   const src = ctx.createBufferSource(); src.buffer = white; src.loop = true;

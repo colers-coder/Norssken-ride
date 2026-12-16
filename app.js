@@ -311,7 +311,7 @@ let lastGrade = null, lastGradeT = 0, lastErgT = 0;
 let troSnap = null, pbSnap = null, lastHistKey = null, lastStats = null;
 function startRide(w, resume) {
   if (B.status !== 'ok' && !sim.on) { pendingWk = w; pendingResume = resume || null; $('nobike').classList.remove('hidden'); return; }
-  keepAwake(); A.initAudio();
+  keepAwake(); A.initAudio(); if (!resume) setTimeout(() => A.chime(), 300);
   player.mass = S.kg + 9 + BIKE.kg; player.d = 0.5; player.s = 0.5; player.v = 0; world._cam = null;
   Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, brickToast: false, beepIdx: -1, tiz: [0, 0, 0, 0, 0, 0], hrOff: 0, hrCtlT: 0 });
   minBuf = []; lastGrade = null; pbSnap = { pb: JSON.stringify(PB), pbt: JSON.stringify(PBT) };
@@ -409,6 +409,12 @@ $('bBack').onclick = () => { $('sum').classList.add('hidden'); $('start').classL
 $('simr').oninput = e => { sim.w = +e.target.value; $('simw').textContent = sim.w; };
 addEventListener('keydown', e => { if (!sim.on) return; if (e.key === 'ArrowUp') sim.w = Math.min(600, sim.w + 10); if (e.key === 'ArrowDown') sim.w = Math.max(0, sim.w - 10); $('simr').value = sim.w; $('simw').textContent = sim.w; });
 $('bSound').textContent = A.sound.on ? '🔊 Ljud' : '🔇 Ljud';
+$('bSndTest').onclick = async () => {
+  A.initAudio(); if (!A.sound.on) { A.sound.toggle(); $('bSound').textContent = '🔊 Ljud'; }
+  A.chime(); A.say('Sound check');
+  await sleep(500); const l = A.level();
+  $('sndRes').textContent = `Ljudet är ${A.state() === 'running' ? 'igång' : 'inte igång (' + A.state() + ')'}. ${l > 0.01 ? 'Hörde du fanfaren? Om inte: kolla volymen och att rätt högtalare är vald.' : 'Ingen signal ut, tryck igen.'}`;
+};
 $('bSound').onclick = () => { A.initAudio(); const on = A.sound.toggle(); $('bSound').textContent = on ? '🔊 Ljud' : '🔇 Ljud'; if (on) A.chime(); log('Ljud: ' + (on ? 'på' : 'av') + ' (' + A.state() + ')'); };
 $('fuel').onclick = () => { ride.fuel++; $('fuel').classList.add('hidden'); toast('👍 Bra! Magen tränas för Ironman'); clearTimeout(fuelTimer); };
 let fuelTimer = 0;
