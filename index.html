@@ -7,82 +7,96 @@
 <meta name="theme-color" content="#060a1a">
 <title>NORRSKEN Ride</title>
 <style>
-:root{--cy:#3ff2e0;--mg:#ff4fd8;--gr:#7dff6a;--yl:#ffd84f;--bg:#060a1a;--pn:rgba(10,16,40,.78)}
+:root{--cy:#3ff2e0;--mg:#ff4fd8;--gr:#7dff6a;--yl:#ffd84f;--bg:#060a1a;--pn:rgba(8,14,34,.72)}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:#e8f0ff;font-family:system-ui,Segoe UI,Roboto,sans-serif;overflow:hidden}
-canvas#world{position:fixed;inset:0;width:100%;height:100%}
-.hud{position:fixed;left:0;right:0;top:0;display:flex;gap:10px;justify-content:center;padding:12px;pointer-events:none;flex-wrap:wrap}
-.tile{background:var(--pn);border:1px solid rgba(63,242,224,.25);border-radius:14px;padding:8px 16px;min-width:110px;text-align:center;backdrop-filter:blur(6px)}
-.tile .v{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
-.tile .l{font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.7}
-.tile.big .v{font-size:52px;color:var(--cy);text-shadow:0 0 18px rgba(63,242,224,.6)}
-.tile .s{font-size:12px;opacity:.75}
+html,body{margin:0;height:100%;background:var(--bg);color:#eef4ff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+canvas#world{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;left:0;right:0;top:0;display:flex;gap:8px;justify-content:center;padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left));pointer-events:none;flex-wrap:wrap}
+.tile{background:var(--pn);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:6px 14px;min-width:104px;text-align:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.tile .v{font-size:32px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.tile .l{font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.7}
+.tile.big .v{font-size:50px;color:var(--cy);text-shadow:0 0 18px rgba(63,242,224,.5)}
+.tile .s{font-size:12px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #target{color:var(--yl)}
-#bottom{position:fixed;left:12px;right:12px;bottom:12px;pointer-events:none}
-#wkbar,#profile{width:100%;display:block}
-#wkbar{height:70px;margin-bottom:8px;background:var(--pn);border-radius:12px;border:1px solid rgba(255,255,255,.1);display:none}
-#profile{height:46px;background:var(--pn);border-radius:12px;border:1px solid rgba(255,255,255,.1)}
-#msg{position:fixed;top:42%;left:50%;transform:translate(-50%,-50%);font-size:42px;font-weight:900;text-align:center;text-shadow:0 0 24px var(--mg);pointer-events:none;opacity:0;transition:opacity .4s}
-#ctrl{position:fixed;right:12px;top:110px;display:flex;flex-direction:column;gap:8px}
-button{font:inherit;cursor:pointer;border:1px solid rgba(63,242,224,.5);background:rgba(10,20,50,.85);color:#e8f0ff;border-radius:10px;padding:9px 14px}
+.hidden{display:none!important}
+#chips{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(max(10px,env(safe-area-inset-top)) + 92px);display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.chip{background:var(--pn);border-radius:999px;padding:4px 11px;font-size:12px;display:flex;gap:6px;align-items:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.dot{width:9px;height:9px;border-radius:50%;background:#777;flex:none}
+.dot.ok{background:var(--gr);box-shadow:0 0 8px var(--gr)} .dot.warn{background:var(--yl);animation:bl 1s infinite} .dot.bad{background:#ff5a5a}
+@keyframes bl{50%{opacity:.3}}
+#riders{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(max(10px,env(safe-area-inset-top)) + 160px);background:var(--pn);border-radius:12px;padding:6px 10px;font-size:12px;min-width:170px;pointer-events:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#riders div{display:flex;justify-content:space-between;gap:10px;padding:2px 0;font-variant-numeric:tabular-nums}
+#riders .me{color:var(--cy);font-weight:700}
+#seg{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 92px);background:var(--pn);border-radius:12px;padding:7px 14px;min-width:260px;text-align:center;pointer-events:none;border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#seg b{font-size:15px} #seg .bar{height:5px;background:rgba(255,255,255,.15);border-radius:3px;margin-top:5px;overflow:hidden} #seg .bar i{display:block;height:100%;width:0;background:currentColor}
+#seg small{opacity:.85;font-variant-numeric:tabular-nums}
+#bottom{position:fixed;left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));pointer-events:none}
+#wkbar,#profile{width:100%;display:block;background:var(--pn);border-radius:12px;border:1px solid rgba(255,255,255,.1)}
+#wkbar{height:64px;margin-bottom:6px;display:none} #profile{height:44px}
+#msg{position:fixed;top:38%;left:50%;transform:translate(-50%,-50%);font-size:36px;font-weight:900;text-align:center;text-shadow:0 2px 18px rgba(0,0,0,.8),0 0 30px var(--mg);pointer-events:none;opacity:0;transition:opacity .4s;width:min(90vw,800px)}
+#ctrl{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 92px);display:flex;flex-direction:column;gap:7px}
+#fuel{position:fixed;left:50%;transform:translateX(-50%);top:52%;font-size:18px;padding:12px 18px;border-radius:14px;background:linear-gradient(90deg,#ff9a3c,#ff4fd8);border:none;font-weight:800;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#wait{position:fixed;left:50%;top:60%;transform:translateX(-50%);background:rgba(120,20,20,.85);padding:10px 16px;border-radius:12px;font-weight:700;text-align:center}
+button{font:inherit;cursor:pointer;border:1px solid rgba(63,242,224,.5);background:rgba(10,20,50,.85);color:#eef4ff;border-radius:10px;padding:9px 14px}
 button:hover{background:rgba(63,242,224,.18)}
 button.pri{background:linear-gradient(90deg,#14c7b8,#c03cff);border:none;font-weight:700}
-.overlay{position:fixed;inset:0;background:rgba(4,6,18,.86);display:flex;align-items:center;justify-content:center;z-index:10;overflow:auto;padding:20px}
-.card{background:#0c1330;border:1px solid rgba(63,242,224,.3);border-radius:18px;padding:24px;max-width:860px;width:100%;box-shadow:0 0 60px rgba(192,60,255,.15)}
+.overlay{position:fixed;inset:0;background:rgba(4,6,18,.72);display:flex;align-items:flex-start;justify-content:center;z-index:10;overflow:auto;padding:20px;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.card{margin:auto;background:rgba(12,19,48,.94);border:1px solid rgba(63,242,224,.3);border-radius:18px;padding:22px;max-width:880px;width:100%;box-shadow:0 0 60px rgba(192,60,255,.15)}
 h1{margin:0 0 4px;font-size:40px;letter-spacing:.08em;background:linear-gradient(90deg,var(--cy),var(--mg));-webkit-background-clip:text;background-clip:text;color:transparent}
-h2{font-size:16px;letter-spacing:.1em;text-transform:uppercase;opacity:.8;margin:22px 0 10px}
+h2{font-size:15px;letter-spacing:.1em;text-transform:uppercase;opacity:.8;margin:20px 0 10px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.st{font-size:13px;opacity:.85}
-.ok{color:var(--gr)} .bad{color:#ff7a7a}
-input[type=number]{width:90px;font:inherit;background:#050a20;color:#fff;border:1px solid #334;border-radius:8px;padding:7px}
+.st{font-size:13px;opacity:.9;line-height:1.45}
+.ok{color:var(--gr)} .bad{color:#ff8a8a} .st a{color:var(--cy)}
+input[type=number],select{font:inherit;background:#050a20;color:#fff;border:1px solid #334;border-radius:8px;padding:7px}
+input[type=number]{width:84px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
 .wk{border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;cursor:pointer;background:#0a1028}
-.wk:hover{border-color:var(--cy)}
-.wk b{display:block;margin-bottom:4px}
-.wk small{opacity:.7}
-.wk canvas{width:100%;height:34px;margin-top:6px}
-table{width:100%;border-collapse:collapse;font-size:13px}
-td,th{padding:5px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
-.hidden{display:none!important}
-#simbox{position:fixed;left:12px;top:110px;background:var(--pn);padding:10px;border-radius:12px;font-size:13px}
-body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
-.hud{padding-top:max(12px,env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
-#bottom{bottom:max(12px,env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right))}
+.wk:hover{border-color:var(--cy)} .wk b{display:block;margin-bottom:4px} .wk small{opacity:.75} .wk canvas{width:100%;height:34px;margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
+#simbox{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:calc(max(10px,env(safe-area-inset-bottom)) + 130px);background:var(--pn);padding:8px 10px;border-radius:12px;font-size:13px}
+#loader{position:fixed;inset:0;z-index:20;background:#060a1a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#loader .bar{width:240px;height:6px;background:#1a2244;border-radius:3px;overflow:hidden} #loader .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--mg));transition:width .2s}
+#dbg{font-family:ui-monospace,monospace;font-size:11px;opacity:.75;white-space:pre-wrap;margin-top:8px}
 /* Mobil stående */
 @media (max-width:700px){
- .hud{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px;padding-top:max(8px,env(safe-area-inset-top))}
- .tile{min-width:0;padding:5px 4px;border-radius:10px}
- .tile .v{font-size:24px}.tile .l{font-size:9px}.tile .s{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .tile.big{grid-column:1/-1}.tile.big .v{font-size:64px}
- #ctrl{top:auto;right:8px;left:8px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 124px);flex-direction:row;justify-content:center;flex-wrap:wrap;gap:6px}
- #ctrl{flex-wrap:nowrap}#ctrl button{padding:10px 6px;font-size:13px;flex:1;white-space:nowrap}
+ .hud{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:max(6px,env(safe-area-inset-top)) 6px 0}
+ .tile{min-width:0;padding:4px 3px;border-radius:10px}
+ .tile .v{font-size:22px}.tile .l{font-size:9px}.tile .s{font-size:10px}
+ .tile.big{grid-column:1/-1}.tile.big .v{font-size:56px}
+ #chips{top:auto;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 150px);left:8px;flex-direction:row}
+ .chip{font-size:11px;padding:3px 8px}
+ #riders{top:auto;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 180px);left:8px;min-width:0;font-size:11px;padding:4px 8px}
+ #seg{top:calc(max(6px,env(safe-area-inset-top)) + 198px);min-width:0;width:calc(100% - 16px);padding:5px 10px}
+ #ctrl{top:auto;right:8px;left:8px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 104px);flex-direction:row;gap:5px}
+ #ctrl button{padding:9px 4px;font-size:13px;flex:1;white-space:nowrap}
  #bFs{display:none}
- #wkbar{height:56px}#profile{height:36px}
+ #wkbar{height:50px;margin-bottom:4px}#profile{height:34px}
  #bottom{left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom))}
- #simbox{top:auto;left:8px;right:8px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 172px);text-align:center;padding:6px}
+ #simbox{left:auto;right:8px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 150px);padding:6px}
  #simbox small{display:none}
- #simbox input{width:100%}
- #msg{font-size:26px;width:90%}
- .overlay{padding:10px;padding-top:max(10px,env(safe-area-inset-top));align-items:flex-start}
- .card{padding:16px;border-radius:14px} h1{font-size:28px}
- .row button{flex:1 1 100%;padding:14px;font-size:16px}
+ #msg{font-size:24px}
+ .overlay{padding:8px;padding-top:max(8px,env(safe-area-inset-top));align-items:flex-start}
+ .card{padding:15px;border-radius:14px} h1{font-size:28px}
+ .row button{flex:1 1 100%;padding:13px;font-size:16px}
  .grid{grid-template-columns:1fr}
- input[type=number]{width:72px;font-size:16px}
+ input[type=number],select{font-size:16px} input[type=number]{width:70px}
  table{font-size:12px}
 }
 /* Mobil liggande (på styret) */
 @media (max-height:500px) and (orientation:landscape){
- .hud{display:flex;flex-wrap:nowrap;gap:5px;padding:6px max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left))}
- .tile{min-width:0;flex:1;padding:4px 4px;border-radius:10px}
- .tile .v{font-size:22px}.tile .l{font-size:9px}.tile .s{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .tile.big{flex:1.6}.tile.big .v{font-size:38px}
- #ctrl{top:auto;bottom:calc(max(6px,env(safe-area-inset-bottom)) + 84px);right:max(8px,env(safe-area-inset-right));flex-direction:column;gap:4px}
- #ctrl button{padding:6px 10px;font-size:12px}
+ .hud{flex-wrap:nowrap;gap:4px;padding:max(4px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left))}
+ .tile{min-width:0;flex:1;padding:3px 3px;border-radius:10px}
+ .tile .v{font-size:21px}.tile .l{font-size:9px}.tile .s{font-size:9px}
+ .tile.big{flex:1.6}.tile.big .v{font-size:36px}
+ #chips{top:72px;flex-direction:row} .chip{font-size:10px;padding:2px 7px}
+ #riders{top:98px;font-size:10px;padding:3px 7px;min-width:130px}
+ #seg{top:72px;padding:4px 10px;min-width:220px} #seg b{font-size:13px}
+ #ctrl{top:72px;gap:4px} #ctrl button{padding:5px 9px;font-size:12px}
  #bFs{display:none}
- #wkbar{height:44px;margin-bottom:4px}#profile{height:28px}
- #bottom{bottom:max(6px,env(safe-area-inset-bottom))}
- #simbox{top:auto;bottom:90px;left:max(8px,env(safe-area-inset-left));font-size:11px;padding:6px}
- #msg{font-size:24px}
+ #wkbar{height:38px;margin-bottom:3px}#profile{height:26px}
+ #simbox{bottom:76px;font-size:11px;padding:5px} #simbox small{display:none}
+ #msg{font-size:22px}
  .overlay{align-items:flex-start;padding:8px max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left))}
  .card{padding:14px} h1{font-size:26px} h2{margin:12px 0 6px}
 }
@@ -90,35 +104,40 @@ body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-u
 </head>
 <body>
 <canvas id="world"></canvas>
+<div id="loader"><h1>NORRSKEN RIDE</h1><div class="bar"><i id="lbar"></i></div><div class="st" id="ltxt">Bygger världen …</div></div>
 
-<div class="hud">
+<div class="hud hidden" id="hud">
   <div class="tile big"><div class="v" id="pw">0</div><div class="l">Watt</div><div class="s" id="target"></div></div>
   <div class="tile"><div class="v" id="cad">0</div><div class="l">Kadens</div><div class="s" id="cadt"></div></div>
-  <div class="tile"><div class="v" id="hr">–</div><div class="l">Puls</div></div>
-  <div class="tile"><div class="v" id="spd">0.0</div><div class="l">km/h</div></div>
-  <div class="tile"><div class="v" id="dist">0.00</div><div class="l">km</div></div>
+  <div class="tile"><div class="v" id="hr">–</div><div class="l">Puls</div><div class="s" id="hrs"></div></div>
+  <div class="tile"><div class="v" id="spd">0.0</div><div class="l">km/h</div><div class="s" id="spds"></div></div>
+  <div class="tile"><div class="v" id="dist">0.00</div><div class="l">km</div><div class="s" id="lap"></div></div>
   <div class="tile"><div class="v" id="time">0:00</div><div class="l">Tid</div><div class="s" id="intv"></div></div>
   <div class="tile"><div class="v" id="grade">0.0%</div><div class="l">Lutning</div><div class="s" id="ghost"></div></div>
 </div>
+<div id="chips" class="hidden"><div class="chip"><span class="dot" id="dBike"></span><span id="tBike">Cykel</span></div><div class="chip"><span class="dot" id="dHr"></span><span id="tHr">Puls</span></div></div>
+<div id="riders" class="hidden"></div>
+<div id="seg" class="hidden"><b id="segN"></b><br><small id="segT"></small><div class="bar"><i id="segB"></i></div></div>
 
 <div id="ctrl" class="hidden">
   <button id="bPause">⏸ Paus</button>
   <button id="bFs">⛶ Helskärm</button>
-  <button id="bErgUp" title="Höj ERG / svårighet">＋ 5%</button>
-  <button id="bErgDn" title="Sänk ERG / svårighet">－ 5%</button>
+  <button id="bErgUp">＋ 5%</button>
+  <button id="bErgDn">－ 5%</button>
   <button id="bSkip" class="hidden">⏭ Nästa</button>
   <button id="bEnd">■ Avsluta</button>
 </div>
 <div id="simbox" class="hidden">Simulator: <b id="simw">150</b> W<br><input id="simr" type="range" min="0" max="500" value="150"><br><small>Pil upp/ner ändrar watt</small></div>
-
+<button id="fuel" class="hidden">🍌 Ät och drick – tryck när du gjort det</button>
+<div id="wait" class="hidden"></div>
 <div id="msg"></div>
-<div id="bottom"><canvas id="wkbar"></canvas><canvas id="profile"></canvas></div>
+<div id="bottom" class="hidden"><canvas id="wkbar"></canvas><canvas id="profile"></canvas></div>
 
 <!-- START -->
-<div class="overlay" id="start">
+<div class="overlay hidden" id="start">
  <div class="card">
   <h1>NORRSKEN RIDE</h1>
-  <div class="st">Din egen inomhusvärld för BH Smart Bike Lyon. Byggd för vägen mot Ironman under 12 timmar.</div>
+  <div class="st">Fjällsjörundan, 19,5 km: by, sjöstrand, granskog, klättringen uppför Vargberget och odlingslandskap. Kör om andra cyklister, jaga personbästa på segmenten och se norrskenet tändas efter en halvtimme.</div>
 
   <h2>1. Anslut</h2>
   <div class="row">
@@ -126,13 +145,18 @@ body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-u
    <button id="bHr">❤ Anslut pulsband</button>
    <button id="bSim">🎮 Simulator (utan cykel)</button>
   </div>
-  <p class="st" id="conn">Inte ansluten. Kräver Chrome eller Edge på datorn med Bluetooth påslaget.</p>
+  <p class="st" id="conn">Inte ansluten.</p>
+  <p class="st" id="hrhelp" style="opacity:.7">Puls: anslut ett pulsband (t.ex. Garmin HRM). En Garmin-klocka fungerar bara om du slår på "Sänd puls" på klockan.</p>
 
   <h2>2. Du</h2>
   <div class="row">
    <label>FTP <input type="number" id="ftp" min="80" max="500"> W</label>
    <label>Vikt <input type="number" id="kg" min="30" max="200"> kg</label>
-   <label>IM-tempo <input type="number" id="impct" min="55" max="85"> % av FTP</label>
+   <label>IM-tempo <input type="number" id="impct" min="55" max="85"> %</label>
+  </div>
+  <div class="row" style="margin-top:8px">
+   <label>Hastighet <select id="spdsrc"><option value="virt">Virtuell (watt + backar)</option><option value="bike">Cykelns egen</option></select></label>
+   <label>Grafik <select id="quality"><option value="high">Hög</option><option value="low">Snabb</option></select></label>
   </div>
 
   <h2>3. Välj åktur</h2>
@@ -140,10 +164,20 @@ body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-u
 
   <h2>Historik</h2>
   <div id="hist" class="st">Inga åkturer än.</div>
+  <div id="dbg"></div>
  </div>
 </div>
 
-<!-- SUMMARY -->
+<!-- INGEN CYKEL -->
+<div class="overlay hidden" id="nobike">
+ <div class="card" style="max-width:460px">
+  <h2 style="margin-top:0">Cykeln är inte ansluten</h2>
+  <p class="st">Vill du ansluta cykeln först, eller köra i simulatorläge där du styr watten själv?</p>
+  <div class="row"><button class="pri" id="nbConn">🚲 Anslut cykeln</button><button id="nbSim">🎮 Kör simulator</button><button id="nbBack">Avbryt</button></div>
+ </div>
+</div>
+
+<!-- SUMMERING -->
 <div class="overlay hidden" id="sum">
  <div class="card">
   <h1>BRA JOBBAT</h1>
@@ -156,363 +190,6 @@ body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-u
  </div>
 </div>
 
-<script>
-"use strict";
-const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
-// ---------- inställningar ----------
-const S = Object.assign({ftp:200,kg:75,impct:70}, JSON.parse(localStorage.getItem('nr_settings')||'{}'));
-const $ = id => document.getElementById(id);
-['ftp','kg','impct'].forEach(k=>{ $(k).value=S[k]; $(k).onchange=()=>{S[k]=+$(k).value; localStorage.setItem('nr_settings',JSON.stringify(S)); renderList();}; });
-
-// ---------- pass ----------
-// seg: [sekunder, start-andel av FTP, slut-andel (valfri, ramp)]
-const W = (min,a,b,info)=>[min*60,a,b??a,info];
-const CORE = `<h2>Nu: core/styrka 15–20 min</h2><ul class="st">
-  <li>Planka 3 × 30–45 s, sidoplanka 2 × 30 s/sida</li><li>Höftlyft 3 × 12</li><li>Utfallssteg 2 × 10/ben</li>
-  <li>Rotatorkuff med gummiband (utåtrotation) 2 × 15/arm</li><li>Hoppa över övningar som gör ont eller skaver</li></ul>`;
-const HC = {cad:[95,100], txt:'Hög kadens 95–100 rpm, lätt motstånd'};
-const WORKOUTS = [
- {id:'ons16', date:'2026-12-16', name:'Onsdag 16/12: Z2 + kadens 3×5', desc:'Veckans onsdagspass, 67 min. Jämn Z2 med 3 × 5 min hög kadens som sparar benen till IM-löpningen. Core direkt efter.',
-   after:CORE, segs:()=>[W(10,.45,.55,{txt:'Lugn uppvärmning i Z1'}),W(10,.66,.66,{txt:'Jämn Z2, ca 85–90 rpm'}),
-     W(5,.6,.6,HC),W(3,.55,.55,{txt:'Lugnt'}),W(5,.6,.6,HC),W(3,.55,.55,{txt:'Lugnt'}),W(5,.6,.6,HC),W(3,.55,.55,{txt:'Lugnt'}),
-     W(15,.68,.68,{txt:'Jämn Z2 – sista biten'}),W(8,.55,.42,{txt:'Varva ner'})]},
- {id:'free', name:'Fri åkning: Norrskensleden', desc:'24 km kuperad slinga. Cykeln följer backarna automatiskt.', free:true},
- {id:'im', name:'Ironman-tempo 3×15', desc:'Lär kroppen din tävlingsfart. ~75 min.', segs:()=>[W(10,.45,.65),W(15,S.impct/100),W(5,.55),W(15,S.impct/100),W(5,.55),W(15,S.impct/100),W(10,.5,.4)]},
- {id:'ss', name:'Sweet spot 2×20', desc:'Höjer FTP effektivt. ~65 min.', segs:()=>[W(10,.45,.7),W(20,.9),W(5,.55),W(20,.9),W(10,.5,.4)]},
- {id:'vo2', name:'VO2max 5×4', desc:'Tuff men kort. ~55 min.', segs:()=>{let a=[W(12,.45,.75)];for(let i=0;i<5;i++){a.push(W(4,1.15),W(4,.5));}a.push(W(8,.5,.4));return a;}},
- {id:'z2', name:'Lång Z2 90 min', desc:'Aerob bas – Ironmans viktigaste byggsten.', segs:()=>[W(10,.45,.65),W(70,.68),W(10,.6,.45)]},
- {id:'rec', name:'Återhämtning 30', desc:'Lätt snurr, hög kadens.', segs:()=>[W(30,.5)]},
- {id:'ramp', name:'Ramptest (FTP)', desc:'+20 W varje minut tills du inte orkar. Tryck Avsluta när du är slut. FTP = 75% av bästa minuten.', ramp:true,
-   segs:()=>{let a=[W(5,.4)];for(let i=0;i<40;i++){const f=(100+i*20)/S.ftp; a.push([60,f,f]);}return a;}},
-];
-
-function renderList(){
-  const g=$('wklist'); g.innerHTML='';
-  const today=new Date().toLocaleDateString('sv-SE');
-  WORKOUTS.forEach(w=>{
-    const d=document.createElement('div'); d.className='wk'; const isT=w.date===today; if(isT) d.style.borderColor='var(--cy)';
-    d.innerHTML=`<b>${isT?'<span style="color:var(--cy)">IDAG · </span>':''}${w.name}</b><small>${w.desc}</small><canvas></canvas>`;
-    d.onclick=()=>startRide(w);
-    g.appendChild(d);
-    const c=d.querySelector('canvas'); requestAnimationFrame(()=>{
-      if(w.free) drawProfile(c,0); else drawSegs(c,w.segs(),-1);
-    });
-  });
-  const h=JSON.parse(localStorage.getItem('nr_hist')||'[]');
-  if(h.length) $('hist').innerHTML='<table><tr><th>Datum</th><th>Åktur</th><th>Tid</th><th>km</th><th>Snitt W</th><th>NP</th><th>TSS</th></tr>'+
-    h.slice(-12).reverse().map(r=>`<tr><td>${r.date}</td><td>${r.name}</td><td>${fmt(r.sec)}</td><td>${r.km}</td><td>${r.avg}</td><td>${r.np}</td><td>${r.tss}</td></tr>`).join('')+'</table>';
-}
-
-// ---------- bana ----------
-const L = 24000; // m, slinga
-const TAU=Math.PI*2;
-function elev(d){ d=((d%L)+L)%L; const x=d/L*TAU;
-  return 40*Math.sin(x*2+.5)+22*Math.sin(x*5+1.3)+9*Math.sin(x*11+2.1)+4*Math.sin(x*23); }
-function gradeAt(d){ return (elev(d+10)-elev(d-10))/20*100; }
-function curveAt(d){ const x=d/L*TAU; return 0.0022*Math.sin(x*4+.3)+0.0014*Math.sin(x*9+2); }
-
-// ---------- tillstånd ----------
-const st = { p:0, cad:0, hr:0, bikeSpeed:0, running:false, paused:false, t:0, d:0, v:0, ghostD:0,
-  wk:null, segs:null, segIdx:0, segT:0, adj:1, rec:[], lastSend:0, lastGrade:null, sim:false, simW:150, maxMin:0 };
-const dev = { bike:null, cp:null, feat:{power:false,sim:false,res:false}, resRange:[0,32,1], hr:null };
-
-// ---------- Bluetooth FTMS ----------
-const U=n=>'0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9b34fb'; // fulla UUID:er (Bluefy kräver det)
-const FTMS=U(0x1826), IBD=U(0x2ad2), CP=U(0x2ad9), FEAT=U(0x2acc), RESR=U(0x2ad6), HRS=U(0x180d), HRM=U(0x2a37), CPS=U(0x1818), CPM=U(0x2a63), CSC=U(0x1816), CSCM=U(0x2a5b);
-function setConn(t,ok){ $('conn').innerHTML=`<span class="${ok?'ok':'bad'}">${t}</span>`; }
-const errTxt=e=>(e&&(e.message||e.name))||(typeof e==='string'?e:'')||'okänt fel';
-let cpQueue=Promise.resolve();
-function cpWrite(bytes){ if(!dev.cp) return Promise.resolve();
-  cpQueue=cpQueue.then(()=>(dev.cp.writeValueWithResponse?dev.cp.writeValueWithResponse(new Uint8Array(bytes)):dev.cp.writeValue(new Uint8Array(bytes)))).catch(e=>console.warn('CP',e));
-  return cpQueue; }
-const noBT=()=>setConn(IOS?'Safari på iPhone kan inte använda Bluetooth för webbsidor. Öppna adressen i appen <a style="color:var(--cy)" href="https://apps.apple.com/app/id1492822055">Bluefy</a> i stället.':'Den här webbläsaren saknar Web Bluetooth. Använd Chrome eller Edge på datorn.',false);
-const OPT=[FTMS,HRS,CPS,CSC];
-
-async function connectBike(showAll){
-  if(!navigator.bluetooth) return noBT();
-  let step='välja cykel';
-  try{
-    const opts = showAll ? {acceptAllDevices:true, optionalServices:OPT}
-      : {filters:[{services:[FTMS]},{services:[CPS]},{namePrefix:'BH'},{namePrefix:'Lyon'},{namePrefix:'LYON'},{namePrefix:'H91'}], optionalServices:OPT};
-    const device=await navigator.bluetooth.requestDevice(opts);
-    device.addEventListener('gattserverdisconnected',()=>{setConn('Cykeln kopplades bort. Tryck på Anslut cykeln igen.',false); dev.cp=null; dev.bike=null; toast('Cykeln tappade anslutningen');});
-    step='ansluta till '+(device.name||'cykeln'); setConn('Ansluter till '+(device.name||'cykeln')+' …',true);
-    const srv=await device.gatt.connect();
-    step='hitta cykelns datatjänst';
-    let svc=null; try{ svc=await srv.getPrimaryService(FTMS); }catch(e){}
-    if(svc){
-      try{ const f=await (await svc.getCharacteristic(FEAT)).readValue(); const t=f.getUint32(4,true);
-        dev.feat={res:!!(t&(1<<2)),power:!!(t&(1<<3)),sim:!!(t&(1<<13))}; }catch(e){ dev.feat={res:true,power:true,sim:true}; }
-      try{ const r=await (await svc.getCharacteristic(RESR)).readValue(); dev.resRange=[r.getInt16(0,true)/10,r.getInt16(2,true)/10,(r.getUint16(4,true)/10)||1]; }catch(e){}
-      step='läsa watt och kadens';
-      const ibd=await svc.getCharacteristic(IBD); ibd.addEventListener('characteristicvaluechanged',e=>parseIBD(e.target.value)); await ibd.startNotifications();
-      step='ta kontroll över motståndet';
-      try{ dev.cp=await svc.getCharacteristic(CP); dev.cp.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value; if(v.byteLength>2&&v.getUint8(2)!==1) console.warn('CP svar',v.getUint8(1),v.getUint8(2));});
-        await dev.cp.startNotifications(); await cpWrite([0x00]); await cpWrite([0x07]);
-      }catch(e){ dev.cp=null; dev.feat={res:false,power:false,sim:false}; }
-    } else {
-      // Reserv: Cycling Power-tjänsten (bara mätdata)
-      let ok=false;
-      try{ const c=await (await srv.getPrimaryService(CPS)).getCharacteristic(CPM); c.addEventListener('characteristicvaluechanged',e=>parseCPM(e.target.value)); await c.startNotifications(); ok=true; }catch(e){}
-      if(!ok){ const list=(await srv.getPrimaryServices().catch(()=>[])).map(x=>x.uuid.slice(4,8)).join(', ');
-        throw new Error(`${device.name||'Enheten'} har ingen cykeltjänst (FTMS). Tjänster: ${list||'inga synliga'}. Välj en annan enhet i listan.`); }
-      dev.feat={res:false,power:false,sim:false};
-    }
-    dev.bike=device; st.sim=false;
-    const f=[dev.feat.power&&'ERG',dev.feat.sim&&'backsimulering',dev.feat.res&&'motstånd'].filter(Boolean).join(', ');
-    setConn(`✓ ${device.name||'Cykel'} ansluten. Stöder: ${f||'endast mätdata'}.`,true);
-    try{ const h=await (await srv.getPrimaryService(HRS)).getCharacteristic(HRM); h.addEventListener('characteristicvaluechanged',e=>parseHR(e.target.value)); await h.startNotifications(); }catch(e){}
-  }catch(e){
-    const m=errTxt(e);
-    if(/permissions policy/i.test(m)) return setConn('Bluetooth är blockerat i den här förhandsvisningen. Öppna adressen direkt i webbläsaren.',false);
-    if(/cancel|avbr|chooser|NotFoundError|No device selected|User/i.test(m) && step==='välja cykel')
-      return setConn(`Ingen cykel valdes. Trampa några varv så att cykeln vaknar, stäng andra appar som är anslutna till den och försök igen. Syns den inte i listan: <a href="#" id="showAll" style="color:var(--cy)">visa alla Bluetooth-enheter</a>.`,false), $('showAll').onclick=ev=>{ev.preventDefault();connectBike(true);};
-    setConn(`Det gick inte att ${step}: ${m}. <a href="#" id="showAll" style="color:var(--cy)">Försök med alla Bluetooth-enheter</a>.`,false);
-    $('showAll').onclick=ev=>{ev.preventDefault();connectBike(true);};
-  }
-}
-$('bBike').onclick=()=>connectBike(false);
-$('bHr').onclick=async()=>{
-  if(!navigator.bluetooth) return noBT();
-  try{ const d=await navigator.bluetooth.requestDevice({filters:[{services:[HRS]}]});
-    const h=await (await (await d.gatt.connect()).getPrimaryService(HRS)).getCharacteristic(HRM);
-    h.addEventListener('characteristicvaluechanged',e=>parseHR(e.target.value)); await h.startNotifications();
-    dev.hr=d; setConn(($('conn').textContent.startsWith('✓')?$('conn').textContent+' ':'')+'❤ Pulsband anslutet.',true);
-  }catch(e){ setConn('Pulsband: '+errTxt(e),false); }
-};
-let cpmLast=null;
-function parseCPM(v){ const fl=v.getUint16(0,true); st.p=Math.max(0,v.getInt16(2,true)); let o=4;
-  if(fl&1)o+=1; if(fl&4)o+=2; if(fl&16)o+=6;
-  if(fl&32){ const r=v.getUint16(o,true), t=v.getUint16(o+2,true); if(cpmLast){ const dr=(r-cpmLast[0]+65536)%65536, dt=((t-cpmLast[1]+65536)%65536)/1024; if(dt>0) st.cad=dr/dt*60; else if(dr===0) st.cad*=.7; } cpmLast=[r,t]; } }
-$('bSim').onclick=()=>{ st.sim=true; setConn('🎮 Simulatorläge. Välj en åktur och styr watt med pilarna.',true); };
-
-function parseIBD(v){
-  const fl=v.getUint16(0,true); let o=2;
-  if(!(fl&1)){ st.bikeSpeed=v.getUint16(o,true)/100; o+=2; }
-  if(fl&2) o+=2;
-  if(fl&4){ st.cad=v.getUint16(o,true)/2; o+=2; }
-  if(fl&8) o+=2;
-  if(fl&16) o+=3;
-  if(fl&32) o+=2;
-  if(fl&64){ st.p=Math.max(0,v.getInt16(o,true)); o+=2; }
-  if(fl&128) o+=2;
-  if(fl&256) o+=5;
-  if(fl&512){ const h=v.getUint8(o); if(h>0 && !dev.hr) st.hr=h; o+=1; }
-}
-function parseHR(v){ const f=v.getUint8(0); st.hr = (f&1)? v.getUint16(1,true) : v.getUint8(1); }
-
-function setTargetPower(w){ w=Math.round(w); const b=new DataView(new ArrayBuffer(3)); b.setUint8(0,0x05); b.setInt16(1,w,true); cpWrite([...new Uint8Array(b.buffer)]); }
-function setGrade(g){ const b=new DataView(new ArrayBuffer(7)); b.setUint8(0,0x11); b.setInt16(1,0,true); b.setInt16(3,Math.round(g*100),true); b.setUint8(5,40); b.setUint8(6,51); cpWrite([...new Uint8Array(b.buffer)]); }
-function setResistance(lv){ cpWrite([0x04, Math.max(0,Math.min(255,Math.round(lv*10)))]); }
-
-// ---------- åktur ----------
-function startRide(w){
-  if(!dev.bike && !st.sim){ st.sim=true; toast('Ingen cykel ansluten – kör simulator'); }
-  Object.assign(st,{running:true,paused:false,t:0,d:0,v:0,ghostD:0,wk:w,segs:w.free?null:w.segs(),segIdx:0,segT:0,adj:1,rec:[],lastGrade:null,maxMin:0});
-  $('start').classList.add('hidden'); $('ctrl').classList.remove('hidden');
-  $('simbox').classList.toggle('hidden',!st.sim);
-  $('wkbar').style.display = w.free?'none':'block';
-  $('bSkip').classList.toggle('hidden',!!w.free);
-  resize();
-  if(st.segs) applyTarget(true);
-  requestWake(); toast(st.segs&&st.segs[0][3]?.txt||w.name);
-}
-function curTargetW(){
-  if(!st.segs) return 0; const s=st.segs[st.segIdx]; if(!s) return 0;
-  const f=s[1]+(s[2]-s[1])*(st.segT/s[0]); return f*S.ftp*st.adj;
-}
-function applyTarget(force){
-  const tw=curTargetW();
-  if(dev.feat.power) setTargetPower(tw);
-  else if(dev.feat.res && force){ const [mn,mx]=dev.resRange; setResistance(mn+(mx-mn)*Math.min(1,tw/(S.ftp*1.3))); }
-}
-function endRide(){
-  st.running=false; $('ctrl').classList.add('hidden'); $('simbox').classList.add('hidden');
-  if(dev.feat.power) setTargetPower(80);
-  const r=st.rec; if(r.length<10){ $('start').classList.remove('hidden'); return; }
-  const ps=r.map(x=>x.p); const avg=ps.reduce((a,b)=>a+b,0)/ps.length;
-  // NP: 30 s rullande medel ^4
-  let roll=[],sum=0,q=0,n=0; ps.forEach((p,i)=>{roll.push(p);sum+=p;if(roll.length>30)sum-=roll.shift(); if(i>=29){q+=Math.pow(sum/30,4);n++;}});
-  const np=n?Math.pow(q/n,.25):avg; const IF=np/S.ftp; const tss=Math.round(r.length*np*IF/(S.ftp*3600)*100);
-  const hrs=r.filter(x=>x.hr>0).map(x=>x.hr); const ahr=hrs.length?Math.round(hrs.reduce((a,b)=>a+b,0)/hrs.length):'–';
-  const kj=Math.round(ps.reduce((a,b)=>a+b,0)/1000);
-  let extra='';
-  if(st.wk.ramp && st.maxMin>0){ const nf=Math.round(st.maxMin*.75); extra=`<p style="font-size:22px">Bästa minuten: <b>${Math.round(st.maxMin)} W</b> → ny FTP <b style="color:var(--cy)">${nf} W</b></p>`;
-    S.ftp=nf; $('ftp').value=nf; localStorage.setItem('nr_settings',JSON.stringify(S)); }
-  // IM-prognos: 180 km på IM-tempo
-  const imW=S.ftp*S.impct/100; const imV=speedForPower(imW,0); const imH=180/(imV*3.6);
-  $('sumtxt').innerHTML=extra+(st.wk.after||'')+`<table>
-   <tr><td>Tid</td><td><b>${fmt(r.length)}</b></td><td>Distans</td><td><b>${(st.d/1000).toFixed(2)} km</b></td></tr>
-   <tr><td>Snittwatt</td><td><b>${Math.round(avg)} W</b></td><td>Normaliserad (NP)</td><td><b>${Math.round(np)} W</b></td></tr>
-   <tr><td>Snittpuls</td><td><b>${ahr}</b></td><td>Energi</td><td><b>${kj} kJ</b></td></tr>
-   <tr><td>Intensitet (IF)</td><td><b>${IF.toFixed(2)}</b></td><td>TSS</td><td><b>${tss}</b></td></tr></table>
-   <p class="st">Ironman-prognos cykel: ${Math.round(imW)} W på plan väg ≈ ${imH.toFixed(1)} h för 180 km (grov uppskattning, aeroposition på riktig cykel ger mer).</p>`;
-  const h=JSON.parse(localStorage.getItem('nr_hist')||'[]');
-  h.push({date:new Date().toLocaleDateString('sv-SE'),name:st.wk.name,sec:r.length,km:(st.d/1000).toFixed(1),avg:Math.round(avg),np:Math.round(np),tss});
-  localStorage.setItem('nr_hist',JSON.stringify(h));
-  $('sum').classList.remove('hidden');
-}
-$('bEnd').onclick=endRide;
-$('bPause').onclick=()=>{ st.paused=!st.paused; $('bPause').textContent=st.paused?'▶ Fortsätt':'⏸ Paus'; };
-$('bFs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
-$('bErgUp').onclick=()=>{ st.adj=+(st.adj+.05).toFixed(2); toast(`Intensitet ${Math.round(st.adj*100)}%`); if(st.segs)applyTarget(true); };
-$('bErgDn').onclick=()=>{ st.adj=+Math.max(.5,st.adj-.05).toFixed(2); toast(`Intensitet ${Math.round(st.adj*100)}%`); if(st.segs)applyTarget(true); };
-$('bSkip').onclick=()=>{ if(st.segs){ st.segIdx++; st.segT=0; if(st.segIdx>=st.segs.length) endRide(); else applyTarget(true);} };
-$('bBack').onclick=()=>{ $('sum').classList.add('hidden'); $('start').classList.remove('hidden'); renderList(); };
-$('simr').oninput=e=>{ st.simW=+e.target.value; $('simw').textContent=st.simW; };
-addEventListener('keydown',e=>{ if(!st.sim) return; if(e.key==='ArrowUp')st.simW=Math.min(600,st.simW+10); if(e.key==='ArrowDown')st.simW=Math.max(0,st.simW-10); $('simr').value=st.simW; $('simw').textContent=st.simW; });
-
-// ---------- fysik ----------
-const G=9.81, CRR=.004, CDA=.32, RHO=1.2;
-function resist(v,g){ const th=Math.atan(g/100), m=S.kg+9; return m*G*(CRR*Math.cos(th)+Math.sin(th)) + .5*RHO*CDA*v*v; }
-function speedForPower(P,g){ let lo=0,hi=30; for(let i=0;i<40;i++){const m=(lo+hi)/2; if(resist(m,g)*m>P)hi=m;else lo=m;} return lo; }
-
-let acc1=0, minBuf=[];
-function step(dt){
-  if(st.sim){ const want = st.segs ? curTargetW()+Math.sin(st.t/3)*6 : st.simW; st.p += (want - st.p)*Math.min(1,dt*3);
-    const sc=st.segs&&st.segs[st.segIdx]&&st.segs[st.segIdx][3]&&st.segs[st.segIdx][3].cad; st.cad = st.p>5? (sc?97:86)+Math.sin(st.t/7)*3:0;
-    const hrT=60+ (st.p/S.ftp)*110; st.hr += (hrT-st.hr)*dt/25; }
-  const g = gradeAt(st.d); const m=S.kg+9;
-  const F = resist(Math.max(st.v,.5),g); const Pp = st.p/Math.max(st.v,1);
-  st.v = Math.max(0, st.v + (Pp - F)/m*dt);
-  if(st.p<1 && st.v<.3) st.v=0;
-  st.d += st.v*dt; st.t += dt;
-  // skuggcyklist på IM-tempo
-  st.ghostD += speedForPower(S.ftp*S.impct/100, gradeAt(st.ghostD))*dt;
-  // pass
-  if(st.segs){ st.segT+=dt; const s=st.segs[st.segIdx];
-    if(s && st.segT>=s[0]){ st.segIdx++; st.segT=0; if(st.segIdx>=st.segs.length){ toast('Passet klart!'); endRide(); return;} applyTarget(true); const n=st.segs[st.segIdx]; toast(`${n[3]?.txt?n[3].txt+' · ':''}${Math.round(n[1]*S.ftp*st.adj)} W i ${fmt(n[0])}`); }
-    else if(s && s[1]!==s[2]) { acc1+=dt; if(acc1>3){acc1=0; applyTarget(false);} } }
-  else if(dev.bike){ // fri åkning: backar
-    const gr=Math.round(g*10)/10;
-    if(st.t-st.lastSend>1.5 && gr!==st.lastGrade){ st.lastSend=st.t; st.lastGrade=gr;
-      if(dev.feat.sim) setGrade(gr*st.adj);
-      else if(dev.feat.res){ const [mn,mx]=dev.resRange; setResistance(mn+(mx-mn)*Math.max(0,Math.min(1,(gr*st.adj+3)/14))); } } }
-}
-function sample(){ // 1 Hz
-  st.rec.push({ts:Date.now(),p:Math.round(st.p),c:Math.round(st.cad),hr:Math.round(st.hr)||0,d:st.d,alt:elev(st.d)+100});
-  minBuf.push(st.p); if(minBuf.length>60) minBuf.shift(); if(minBuf.length===60) st.maxMin=Math.max(st.maxMin,minBuf.reduce((a,b)=>a+b,0)/60);
-}
-
-// ---------- TCX ----------
-$('bTcx').onclick=()=>{
-  const r=st.rec; if(!r.length) return; const iso=t=>new Date(t).toISOString();
-  const tp=r.map(x=>`<Trackpoint><Time>${iso(x.ts)}</Time><AltitudeMeters>${x.alt.toFixed(1)}</AltitudeMeters><DistanceMeters>${x.d.toFixed(1)}</DistanceMeters>${x.hr?`<HeartRateBpm><Value>${x.hr}</Value></HeartRateBpm>`:''}<Cadence>${x.c}</Cadence><Extensions><ns3:TPX><ns3:Watts>${x.p}</ns3:Watts></ns3:TPX></Extensions></Trackpoint>`).join('');
-  const xml=`<?xml version="1.0" encoding="UTF-8"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2"><Activities><Activity Sport="Biking"><Id>${iso(r[0].ts)}</Id><Lap StartTime="${iso(r[0].ts)}"><TotalTimeSeconds>${r.length}</TotalTimeSeconds><DistanceMeters>${st.d.toFixed(1)}</DistanceMeters><Calories>0</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>${tp}</Track></Lap><Notes>NORRSKEN Ride – ${st.wk.name}</Notes></Activity></Activities></TrainingCenterDatabase>`;
-  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([xml],{type:'application/xml'}));
-  a.download=`norrsken-${new Date(r[0].ts).toISOString().slice(0,16).replace(/[:T]/g,'-')}.tcx`; a.click();
-};
-
-// ---------- grafik ----------
-const cv=$('world'), cx=cv.getContext('2d');
-let Wd=0,Hd=0,DPR=1;
-function resize(){ DPR=Math.min(2,devicePixelRatio||1); Wd=innerWidth; Hd=innerHeight; cv.width=Wd*DPR; cv.height=Hd*DPR; cx.setTransform(DPR,0,0,DPR,0,0);
-  ['wkbar','profile'].forEach(id=>{const c=$(id); c.width=c.clientWidth*DPR; c.height=c.clientHeight*DPR;}); }
-addEventListener('resize',resize); addEventListener('orientationchange',()=>setTimeout(resize,300));
-const stars=[...Array(220)].map(()=>[Math.random(),Math.random()*.55,Math.random()*1.5+.3,Math.random()*6]);
-const peaks=[...Array(3)].map((_,k)=>[...Array(40)].map((_,i)=>.5+.5*Math.sin(i*1.7+k*3)*Math.cos(i*.6+k)+Math.random()*.3));
-
-function zoneColor(f){ return f<.56?'#8aa0ff':f<.76?'#3ff2e0':f<.88?'#7dff6a':f<1.06?'#ffd84f':f<1.2?'#ff9a3c':'#ff4f6d'; }
-
-function draw(now){
-  const T=now/1000, hz=Hd*.5;
-  // himmel
-  let g=cx.createLinearGradient(0,0,0,hz); g.addColorStop(0,'#02030c'); g.addColorStop(1,'#0b1440'); cx.fillStyle=g; cx.fillRect(0,0,Wd,hz+2);
-  stars.forEach(s=>{cx.globalAlpha=.4+.4*Math.sin(T*1.3+s[3]); cx.fillStyle='#fff'; cx.fillRect(s[0]*Wd,s[1]*Hd,s[2],s[2]);}); cx.globalAlpha=1;
-  // norrsken
-  cx.globalCompositeOperation='lighter';
-  for(let b=0;b<3;b++){ cx.beginPath(); const base=Hd*(.12+b*.07);
-    for(let x=0;x<=Wd;x+=12){ const y=base+Math.sin(x*.004+T*.25+b)*30+Math.sin(x*.011-T*.4+b*2)*14; x?cx.lineTo(x,y):cx.moveTo(x,y); }
-    for(let x=Wd;x>=0;x-=12){ const y=base+90+Math.sin(x*.003+T*.2+b)*40; cx.lineTo(x,y); }
-    const ag=cx.createLinearGradient(0,base-30,0,base+120); ag.addColorStop(0,b==1?'rgba(255,79,216,.0)':'rgba(63,242,224,0)'); ag.addColorStop(.3,b==1?'rgba(255,79,216,.22)':'rgba(80,255,170,.25)'); ag.addColorStop(1,'rgba(0,0,0,0)');
-    cx.fillStyle=ag; cx.fill(); }
-  cx.globalCompositeOperation='source-over';
-  // berg med parallax
-  const camCurve = st.d*.002;
-  peaks.forEach((pk,k)=>{ cx.beginPath(); cx.moveTo(0,hz); const off=(camCurve*(k+1)*60)%(Wd/8);
-    for(let i=0;i<=40;i++){ const x=i*Wd/32-off- Wd/8; cx.lineTo(x, hz - pk[i%40]*(60+k*40)); }
-    cx.lineTo(Wd,hz); cx.closePath(); cx.fillStyle=['#18204e','#111842','#0a1030'][k]; cx.fill();
-    cx.strokeStyle=k==2?'rgba(63,242,224,.35)':'rgba(255,255,255,.08)'; cx.stroke(); });
-  // mark
-  cx.fillStyle='#070b22'; cx.fillRect(0,hz,Wd,Hd-hz);
-  // väg (pseudo-3D, ritas bakifrån och fram)
-  const SEG=5, N=260, F=Hd*.9, camY=elev(st.d)+1.6, base=Math.floor(st.d/SEG);
-  const pts=[{z:.3, sx:Wd/2, sy:hz+(camY-elev(st.d))*F/.3, w:4.5*F/.3, d:-1}]; let x=0,dx=0;
-  for(let n=0;n<N;n++){ const d=(base+n)*SEG; const z=d-st.d+2; if(z<.6){continue;}
-    dx+=curveAt(d); x+=dx; const sc=F/z;
-    pts.push({z, sx:Wd/2 - x*sc*SEG, sy:hz+(camY-elev(d))*sc, w:4.5*sc, d}); }
-  for(let i=pts.length-1;i>0;i--){ const a=pts[i], b=pts[i-1];     const stripe=Math.floor(a.d/(SEG*4))%2;
-    cx.fillStyle=stripe?'#0a1233':'#081029'; cx.fillRect(0,Math.min(a.sy,b.sy),Wd,Math.abs(b.sy-a.sy)+1);
-    quad(a.sx,a.sy,a.w*1.25,b.sx,b.sy,b.w*1.25, stripe?'#ff4fd8':'#3ff2e0');
-    quad(a.sx,a.sy,a.w,b.sx,b.sy,b.w, stripe?'#1a2150':'#161c46');
-    if(stripe) quad(a.sx,a.sy,a.w*.03,b.sx,b.sy,b.w*.03,'rgba(255,255,255,.7)');
-    if(a.d%(SEG*10)===0){ // ljusstolpar
-      [-1,1].forEach(sd=>{ const px=a.sx+sd*a.w*1.6, h=a.w*.9; cx.fillStyle='rgba(63,242,224,.8)'; cx.fillRect(px-1,a.sy-h,Math.max(1,a.w*.04),h);
-        cx.beginPath(); cx.arc(px,a.sy-h,Math.max(1.5,a.w*.08),0,TAU); cx.fillStyle='#fff'; cx.shadowColor='#3ff2e0'; cx.shadowBlur=12; cx.fill(); cx.shadowBlur=0; }); }
-    // skugga
-    const gd=st.ghostD - st.d; if(gd>a.z-SEG && gd<=a.z && gd>1){ const h=a.w*.55; cx.globalAlpha=.75; drawRider(a.sx+a.w*.35,a.sy,h,'#ff4fd8',T*3); cx.globalAlpha=1; }
-  }
-  // egen cyklist
-  drawRider(Wd/2, Hd*(Wd<700?.70:.78), Math.min(Hd*.15,Wd*.28), '#3ff2e0', st.t*st.cad/60*TAU);
-}
-function quad(x1,y1,w1,x2,y2,w2,c){ cx.fillStyle=c; cx.beginPath(); cx.moveTo(x1-w1,y1); cx.lineTo(x2-w2,y2); cx.lineTo(x2+w2,y2); cx.lineTo(x1+w1,y1); cx.closePath(); cx.fill(); }
-function drawRider(x,y,h,c,ph){
-  cx.save(); cx.translate(x,y); cx.strokeStyle=c; cx.lineWidth=Math.max(1.5,h*.035); cx.shadowColor=c; cx.shadowBlur=16; cx.lineCap='round';
-  const r=h*.22; // bakifrån: hjul som ellips, kropp
-  cx.beginPath(); cx.ellipse(0,-r,r*.18,r,0,0,TAU); cx.stroke();
-  cx.beginPath(); cx.moveTo(0,-r*1.1); cx.lineTo(0,-h*.55); cx.stroke(); // ram
-  const lg=Math.sin(ph)*h*.08; // ben
-  cx.beginPath(); cx.moveTo(-h*.06,-h*.6); cx.lineTo(-h*.09,-h*.38+lg); cx.lineTo(-h*.05,-h*.2+lg); cx.moveTo(h*.06,-h*.6); cx.lineTo(h*.09,-h*.38-lg); cx.lineTo(h*.05,-h*.2-lg); cx.stroke();
-  cx.beginPath(); cx.moveTo(0,-h*.6); cx.quadraticCurveTo(0,-h*.85,0,-h*.86); cx.moveTo(-h*.2,-h*.72); cx.lineTo(0,-h*.84); cx.lineTo(h*.2,-h*.72); cx.stroke(); // rygg, armar
-  cx.beginPath(); cx.arc(0,-h*.95,h*.08,0,TAU); cx.fillStyle=c; cx.fill(); // hjälm
-  cx.restore();
-}
-function drawProfile(c,d){
-  const x=c.getContext('2d'), w=c.width, h=c.height; x.clearRect(0,0,w,h);
-  let mn=1e9,mx=-1e9; for(let i=0;i<=200;i++){const e=elev(i/200*L); mn=Math.min(mn,e); mx=Math.max(mx,e);}
-  x.beginPath(); x.moveTo(0,h); for(let i=0;i<=200;i++){ x.lineTo(i/200*w, h-4-(elev(i/200*L)-mn)/(mx-mn)*(h-10)); } x.lineTo(w,h); x.closePath();
-  const gg=x.createLinearGradient(0,0,0,h); gg.addColorStop(0,'rgba(255,79,216,.7)'); gg.addColorStop(1,'rgba(63,242,224,.15)'); x.fillStyle=gg; x.fill();
-  if(d!=null){ const px=((d%L)/L)*w; x.fillStyle='#fff'; x.fillRect(px-1,0,3,h);
-    const gp=((st.ghostD%L)/L)*w; x.fillStyle='#ff4fd8'; x.fillRect(gp-1,0,3,h); }
-}
-function drawSegs(c,segs,pos){
-  const x=c.getContext('2d'), w=c.width, h=c.height; x.clearRect(0,0,w,h);
-  const tot=segs.reduce((a,s)=>a+s[0],0), mx=Math.max(...segs.map(s=>Math.max(s[1],s[2])))*1.1; let t=0;
-  segs.forEach(s=>{ const x0=t/tot*w, x1=(t+s[0])/tot*w; x.beginPath(); x.moveTo(x0,h); x.lineTo(x0,h-s[1]/mx*h); x.lineTo(x1,h-s[2]/mx*h); x.lineTo(x1,h); x.closePath();
-    x.fillStyle=zoneColor((s[1]+s[2])/2); x.globalAlpha=.85; x.fill(); x.globalAlpha=1; t+=s[0]; });
-  if(pos>=0){ const px=pos/tot*w; x.fillStyle='rgba(0,0,0,.45)'; x.fillRect(0,0,px,h); x.fillStyle='#fff'; x.fillRect(px-1,0,3,h); }
-}
-
-// ---------- HUD ----------
-function fmt(s){ s=Math.max(0,Math.round(s)); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0'); }
-let toastT=0; function toast(t){ $('msg').textContent=t; $('msg').style.opacity=1; clearTimeout(toastT); toastT=setTimeout(()=>$('msg').style.opacity=0,2200); }
-function hud(){
-  $('pw').textContent=Math.round(st.p); $('cad').textContent=Math.round(st.cad); $('hr').textContent=st.hr?Math.round(st.hr):'–';
-  $('spd').textContent=(st.v*3.6).toFixed(1); $('dist').textContent=(st.d/1000).toFixed(2); $('time').textContent=fmt(st.t);
-  const g=gradeAt(st.d); $('grade').textContent=g.toFixed(1)+'%'; $('grade').style.color=g>4?'#ff4f6d':g>1.5?'#ffd84f':g<-1.5?'#3ff2e0':'#fff';
-  const gap=st.ghostD-st.d; $('ghost').textContent=`IM-skugga ${gap>0?'+':''}${Math.round(gap)} m`;
-  if(st.segs){ const tw=curTargetW(), s=st.segs[st.segIdx]; $('target').textContent=`Mål ${Math.round(tw)} W${dev.feat.power&&dev.bike?' · ERG':''}`;
-    $('pw').style.color=Math.abs(st.p-tw)<tw*.08?'#7dff6a':st.p<tw?'#ffd84f':'#ff7a7a';
-    const ct=s&&s[3]&&s[3].cad; $('cad').style.color=ct?(st.cad>=ct[0]&&st.cad<=ct[1]+3?'#7dff6a':'#ffd84f'):''; $('cadt').textContent=ct?`mål ${ct[0]}–${ct[1]}`:(s&&s[3]?.txt||'');
-    $('intv').textContent=s?`intervall ${st.segIdx+1}/${st.segs.length} · ${fmt(s[0]-st.segT)} kvar`:'';
-    drawSegs($('wkbar'),st.segs,st.segs.slice(0,st.segIdx).reduce((a,s)=>a+s[0],0)+st.segT);
-  } else { $('target').textContent=st.running?'Fri åkning':''; $('pw').style.color=''; $('intv').textContent=''; }
-  drawProfile($('profile'),st.d);
-}
-
-// ---------- loop ----------
-let last=performance.now(), acc=0, hudAcc=0;
-function loop(now){
-  const dt=Math.min(.1,(now-last)/1000); last=now;
-  if(st.running && !st.paused){ step(dt); acc+=dt; if(acc>=1){acc-=1; sample();} }
-  else if(!st.running){ st.d+=6*dt; st.ghostD=st.d+30; } // demo-flyby på startsidan
-  draw(now); hudAcc+=dt; if(hudAcc>.15){hudAcc=0; hud();}
-  requestAnimationFrame(loop);
-}
-async function requestWake(){ try{ await navigator.wakeLock?.request('screen'); }catch(e){} }
-
-resize(); renderList(); if(IOS&&!navigator.bluetooth) setConn('På iPhone: öppna sidan i appen <a style="color:var(--cy)" href="https://apps.apple.com/app/id1492822055">Bluefy</a> för att kunna ansluta cykeln. Simulatorn fungerar här.',false);
-requestAnimationFrame(loop);
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

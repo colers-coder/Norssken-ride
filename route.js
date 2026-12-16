@@ -1,0 +1,147 @@
+// Fjällsjörundan: en påhittad, sluten slinga på ca 20 km genom by, sjöstrand, skog, fjäll och odlingslandskap.
+import * as THREE from './vendor/three.module.min.js';
+
+export function rng(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---- vägens form i planet ----
+const R = rng(11);
+const ctrl = [];
+const NC = 22;
+for (let i = 0; i < NC; i++) {
+  const a = (i / NC) * Math.PI * 2;
+  const rr = 1 + (R() - 0.5) * 0.24;
+  ctrl.push(new THREE.Vector3(Math.cos(a) * 3500 * rr, 0, Math.sin(a) * 2500 * rr));
+}
+const curve = new THREE.CatmullRomCurve3(ctrl, true, 'centripetal');
+export const L = curve.getLength();
+
+export const STEP = 4; // m mellan vägpunkter
+export const NS = Math.floor(L / STEP);
+const PX = new Float32Array(NS), PZ = new Float32Array(NS), TX = new Float32Array(NS), TZ = new Float32Array(NS);
+{
+  const pts = curve.getSpacedPoints(NS);
+  for (let i = 0; i < NS; i++) { PX[i] = pts[i].x; PZ[i] = pts[i].z; }
+  for (let i = 0; i < NS; i++) {
+    const a = (i + 1) % NS, b = (i - 1 + NS) % NS;
+    let tx = PX[a] - PX[b], tz = PZ[a] - PZ[b]; const l = Math.hypot(tx, tz) || 1;
+    TX[i] = tx / l; TZ[i] = tz / l;
+  }
+}
+
+// ---- höjdprofil (andel av varvet, meter över havet) ----
+const KN = [
+  [0, 22], [0.04, 22], [0.085, 23], [0.12, 24], [0.16, 18], [0.2, 17], [0.24, 19], [0.28, 25], [0.32, 20],
+  [0.36, 40], [0.395, 60], [0.42, 68], [0.46, 112], [0.5, 158], [0.535, 203], [0.565, 232], [0.585, 228],
+  [0.62, 182], [0.66, 132], [0.7, 88], [0.73, 62], [0.76, 67], [0.8, 52], [0.84, 69], [0.88, 47], [0.92, 38], [0.96, 26],
+];
+const ELEV = new Float32Array(NS);
+{
+  const n = KN.length;
+  const k = i => { const j = ((i % n) + n) % n; const w = Math.floor(i / n); return [KN[j][0] + w, KN[j][1]]; };
+  for (let i = 0; i < NS; i++) {
+    const f = i / NS;
+    let j = 0; while (j < n - 1 && KN[j + 1][0] <= f) j++;
+    const p0 = k(j - 1), p1 = k(j), p2 = k(j + 1), p3 = k(j + 2);
+    const t = (f - p1[0]) / (p2[0] - p1[0]);
+    // Catmull-Rom med ojämna knutar (approx via tangenter)
+    const m1 = (p2[1] - p0[1]) / (p2[0] - p0[0]) * (p2[0] - p1[0]);
+    const m2 = (p3[1] - p1[1]) / (p3[0] - p1[0]) * (p2[0] - p1[0]);
+    const t2 = t * t, t3 = t2 * t;
+    ELEV[i] = (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2;
+  }
+  // lätt utjämning
+  const tmp = new Float32Array(NS);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < NS; i++) { let s = 0; for (let d = -6; d <= 6; d++) s += ELEV[(i + d + NS) % NS]; tmp[i] = s / 13; }
+    ELEV.set(tmp);
+  }
+}
+
+const wrap = s => ((s % L) + L) % L;
+function idx(s) { const f = wrap(s) / STEP; const i = Math.floor(f); return [i % NS, (i + 1) % NS, f - i]; }
+export function elev(s) { const [a, b, t] = idx(s); return ELEV[a] + (ELEV[b] - ELEV[a]) * t; }
+export function grade(s) { return (elev(s + 15) - elev(s - 15)) / 30 * 100; }
+export function pos(s, lane = 0, out = new THREE.Vector3()) {
+  const [a, b, t] = idx(s);
+  const x = PX[a] + (PX[b] - PX[a]) * t, z = PZ[a] + (PZ[b] - PZ[a]) * t;
+  const tx = TX[a] + (TX[b] - TX[a]) * t, tz = TZ[a] + (TZ[b] - TZ[a]) * t; const l = Math.hypot(tx, tz) || 1;
+  // höger normal = (-tz, tx)
+  return out.set(x + (-tz / l) * lane, elev(s), z + (tx / l) * lane);
+}
+export function tangent(s) { const [a] = idx(s); return [TX[a], TZ[a]]; }
+export const raw = { PX, PZ, TX, TZ, ELEV };
+
+// ---- zoner, sjöar och segment ----
+export const ZONES = [
+  { name: 'Norrby', kind: 'village', a: 0.955, b: 0.10 },
+  { name: 'Sjöleden', kind: 'lake', a: 0.10, b: 0.36 },
+  { name: 'Granskogen', kind: 'forest', a: 0.36, b: 0.50 },
+  { name: 'Vargberget', kind: 'fjall', a: 0.50, b: 0.62 },
+  { name: 'Älgdalen', kind: 'forest', a: 0.62, b: 0.75 },
+  { name: 'Ängarna', kind: 'farm', a: 0.75, b: 0.955 },
+];
+export function zoneAt(s) {
+  const f = wrap(s) / L;
+  for (const z of ZONES) { if (z.a < z.b ? f >= z.a && f < z.b : f >= z.a || f < z.b) return z; }
+  return ZONES[0];
+}
+export const SEGMENTS = [
+  { id: 'spurt', name: 'Kyrkspurten', kind: 'sprint', a: 0.068 * L, b: 0.086 * L, color: '#3ddc84', icon: '⚡' },
+  { id: 'sjo', name: 'Sjöleden', kind: 'tt', a: 0.13 * L, b: 0.35 * L, color: '#4fa8ff', icon: '⏱' },
+  { id: 'varg', name: 'Vargberget', kind: 'climb', a: 0.415 * L, b: 0.565 * L, color: '#ff5a4f', icon: '⛰' },
+];
+// sjöar: centrum längs vägen (andel), sidoförskjutning (m, + = höger), halvaxlar längs/tvärs
+export const LAKES = [
+  { f: 0.21, off: 330, ra: 1100, rb: 260 },
+  { f: 0.29, off: -520, ra: 700, rb: 300 },
+  { f: 0.865, off: 380, ra: 650, rb: 260 },
+];
+for (const lk of LAKES) {
+  const s = lk.f * L; const p = pos(s, lk.off); const [tx, tz] = tangent(s);
+  lk.x = p.x; lk.z = p.z; lk.tx = tx; lk.tz = tz;
+}
+export function lakeDepth(x, z) { // 0 utanför, 1 mitt i
+  let k = 0;
+  for (const lk of LAKES) {
+    const dx = x - lk.x, dz = z - lk.z;
+    const u = (dx * lk.tx + dz * lk.tz) / lk.ra, v = (dx * -lk.tz + dz * lk.tx) / lk.rb;
+    const r = Math.sqrt(u * u + v * v);
+    if (r < 1.25) k = Math.max(k, 1 - smooth(0.7, 1.15, r));
+  }
+  return k;
+}
+export const WATER = 12;
+export function smooth(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+
+// ---- närmaste vägpunkt (för terräng och utplacering) ----
+const CELL = 100;
+const grid = new Map();
+for (let i = 0; i < NS; i += 2) {
+  const k = Math.floor(PX[i] / CELL) + ',' + Math.floor(PZ[i] / CELL);
+  if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i);
+}
+export function nearest(x, z, maxR = 3) {
+  const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+  let best = 1e18, bi = -1;
+  for (let r = 0; r <= maxR; r++) {
+    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+      if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+      const a = grid.get((cx + i) + ',' + (cz + j)); if (!a) continue;
+      for (const n of a) { const d = (PX[n] - x) ** 2 + (PZ[n] - z) ** 2; if (d < best) { best = d; bi = n; } }
+    }
+    if (bi >= 0 && Math.sqrt(best) < r * CELL) break;
+  }
+  return bi < 0 ? { d: 1e9, i: -1 } : { d: Math.sqrt(best), i: bi };
+}
+export const BOUNDS = (() => {
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (let i = 0; i < NS; i++) { x0 = Math.min(x0, PX[i]); x1 = Math.max(x1, PX[i]); z0 = Math.min(z0, PZ[i]); z1 = Math.max(z1, PZ[i]); }
+  return { x0, x1, z0, z1 };
+})();
