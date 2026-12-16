@@ -217,41 +217,73 @@ const st = { p:0, cad:0, hr:0, bikeSpeed:0, running:false, paused:false, t:0, d:
 const dev = { bike:null, cp:null, feat:{power:false,sim:false,res:false}, resRange:[0,32,1], hr:null };
 
 // ---------- Bluetooth FTMS ----------
-const FTMS=0x1826, IBD=0x2ad2, CP=0x2ad9, FEAT=0x2acc, RESR=0x2ad6, HRS=0x180d, HRM=0x2a37;
+const U=n=>'0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9b34fb'; // fulla UUID:er (Bluefy kräver det)
+const FTMS=U(0x1826), IBD=U(0x2ad2), CP=U(0x2ad9), FEAT=U(0x2acc), RESR=U(0x2ad6), HRS=U(0x180d), HRM=U(0x2a37), CPS=U(0x1818), CPM=U(0x2a63), CSC=U(0x1816), CSCM=U(0x2a5b);
 function setConn(t,ok){ $('conn').innerHTML=`<span class="${ok?'ok':'bad'}">${t}</span>`; }
+const errTxt=e=>(e&&(e.message||e.name))||(typeof e==='string'?e:'')||'okänt fel';
 let cpQueue=Promise.resolve();
 function cpWrite(bytes){ if(!dev.cp) return Promise.resolve();
   cpQueue=cpQueue.then(()=>(dev.cp.writeValueWithResponse?dev.cp.writeValueWithResponse(new Uint8Array(bytes)):dev.cp.writeValue(new Uint8Array(bytes)))).catch(e=>console.warn('CP',e));
   return cpQueue; }
+const noBT=()=>setConn(IOS?'Safari på iPhone kan inte använda Bluetooth för webbsidor. Öppna adressen i appen <a style="color:var(--cy)" href="https://apps.apple.com/app/id1492822055">Bluefy</a> i stället.':'Den här webbläsaren saknar Web Bluetooth. Använd Chrome eller Edge på datorn.',false);
+const OPT=[FTMS,HRS,CPS,CSC];
 
-$('bBike').onclick=async()=>{
-  if(!navigator.bluetooth){ setConn(IOS?'Safari på iPhone kan inte använda Bluetooth för webbsidor. Öppna adressen i appen <a style="color:var(--cy)" href="https://apps.apple.com/app/id1492822055">Bluefy</a> i stället.':'Den här webbläsaren saknar Web Bluetooth. Använd Chrome eller Edge på datorn.',false); return; }
+async function connectBike(showAll){
+  if(!navigator.bluetooth) return noBT();
+  let step='välja cykel';
   try{
-    const device=await navigator.bluetooth.requestDevice({filters:[{services:[FTMS]}],optionalServices:[HRS]});
-    device.addEventListener('gattserverdisconnected',()=>{setConn('Cykeln kopplades bort.',false); dev.cp=null; toast('Cykeln tappade anslutningen');});
-    const srv=await device.gatt.connect(); const svc=await srv.getPrimaryService(FTMS);
-    try{ const f=await (await svc.getCharacteristic(FEAT)).readValue(); const t=f.getUint32(4,true);
-      dev.feat={res:!!(t&(1<<2)),power:!!(t&(1<<3)),sim:!!(t&(1<<13))}; }catch(e){ dev.feat={res:true,power:true,sim:true}; }
-    try{ const r=await (await svc.getCharacteristic(RESR)).readValue(); dev.resRange=[r.getInt16(0,true)/10,r.getInt16(2,true)/10,(r.getUint16(4,true)/10)||1]; }catch(e){}
-    const ibd=await svc.getCharacteristic(IBD); ibd.addEventListener('characteristicvaluechanged',e=>parseIBD(e.target.value)); await ibd.startNotifications();
-    dev.cp=await svc.getCharacteristic(CP); dev.cp.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value; if(v.getUint8(2)!==1) console.warn('CP svar',v.getUint8(1),v.getUint8(2));});
-    await dev.cp.startNotifications();
-    await cpWrite([0x00]); await cpWrite([0x07]);
+    const opts = showAll ? {acceptAllDevices:true, optionalServices:OPT}
+      : {filters:[{services:[FTMS]},{services:[CPS]},{namePrefix:'BH'},{namePrefix:'Lyon'},{namePrefix:'LYON'},{namePrefix:'H91'}], optionalServices:OPT};
+    const device=await navigator.bluetooth.requestDevice(opts);
+    device.addEventListener('gattserverdisconnected',()=>{setConn('Cykeln kopplades bort. Tryck på Anslut cykeln igen.',false); dev.cp=null; dev.bike=null; toast('Cykeln tappade anslutningen');});
+    step='ansluta till '+(device.name||'cykeln'); setConn('Ansluter till '+(device.name||'cykeln')+' …',true);
+    const srv=await device.gatt.connect();
+    step='hitta cykelns datatjänst';
+    let svc=null; try{ svc=await srv.getPrimaryService(FTMS); }catch(e){}
+    if(svc){
+      try{ const f=await (await svc.getCharacteristic(FEAT)).readValue(); const t=f.getUint32(4,true);
+        dev.feat={res:!!(t&(1<<2)),power:!!(t&(1<<3)),sim:!!(t&(1<<13))}; }catch(e){ dev.feat={res:true,power:true,sim:true}; }
+      try{ const r=await (await svc.getCharacteristic(RESR)).readValue(); dev.resRange=[r.getInt16(0,true)/10,r.getInt16(2,true)/10,(r.getUint16(4,true)/10)||1]; }catch(e){}
+      step='läsa watt och kadens';
+      const ibd=await svc.getCharacteristic(IBD); ibd.addEventListener('characteristicvaluechanged',e=>parseIBD(e.target.value)); await ibd.startNotifications();
+      step='ta kontroll över motståndet';
+      try{ dev.cp=await svc.getCharacteristic(CP); dev.cp.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value; if(v.byteLength>2&&v.getUint8(2)!==1) console.warn('CP svar',v.getUint8(1),v.getUint8(2));});
+        await dev.cp.startNotifications(); await cpWrite([0x00]); await cpWrite([0x07]);
+      }catch(e){ dev.cp=null; dev.feat={res:false,power:false,sim:false}; }
+    } else {
+      // Reserv: Cycling Power-tjänsten (bara mätdata)
+      let ok=false;
+      try{ const c=await (await srv.getPrimaryService(CPS)).getCharacteristic(CPM); c.addEventListener('characteristicvaluechanged',e=>parseCPM(e.target.value)); await c.startNotifications(); ok=true; }catch(e){}
+      if(!ok){ const list=(await srv.getPrimaryServices().catch(()=>[])).map(x=>x.uuid.slice(4,8)).join(', ');
+        throw new Error(`${device.name||'Enheten'} har ingen cykeltjänst (FTMS). Tjänster: ${list||'inga synliga'}. Välj en annan enhet i listan.`); }
+      dev.feat={res:false,power:false,sim:false};
+    }
     dev.bike=device; st.sim=false;
     const f=[dev.feat.power&&'ERG',dev.feat.sim&&'backsimulering',dev.feat.res&&'motstånd'].filter(Boolean).join(', ');
     setConn(`✓ ${device.name||'Cykel'} ansluten. Stöder: ${f||'endast mätdata'}.`,true);
-    // Många cyklar skickar puls från handtagen/bröstband i samma data
     try{ const h=await (await srv.getPrimaryService(HRS)).getCharacteristic(HRM); h.addEventListener('characteristicvaluechanged',e=>parseHR(e.target.value)); await h.startNotifications(); }catch(e){}
-  }catch(e){ setConn(/permissions policy/i.test(e.message)?'Bluetooth är blockerat i den här förhandsvisningen. Ladda ner filen och öppna den direkt i Chrome eller Edge.':'Ingen anslutning: '+e.message,false); }
-};
+  }catch(e){
+    const m=errTxt(e);
+    if(/permissions policy/i.test(m)) return setConn('Bluetooth är blockerat i den här förhandsvisningen. Öppna adressen direkt i webbläsaren.',false);
+    if(/cancel|avbr|chooser|NotFoundError|No device selected|User/i.test(m) && step==='välja cykel')
+      return setConn(`Ingen cykel valdes. Trampa några varv så att cykeln vaknar, stäng andra appar som är anslutna till den och försök igen. Syns den inte i listan: <a href="#" id="showAll" style="color:var(--cy)">visa alla Bluetooth-enheter</a>.`,false), $('showAll').onclick=ev=>{ev.preventDefault();connectBike(true);};
+    setConn(`Det gick inte att ${step}: ${m}. <a href="#" id="showAll" style="color:var(--cy)">Försök med alla Bluetooth-enheter</a>.`,false);
+    $('showAll').onclick=ev=>{ev.preventDefault();connectBike(true);};
+  }
+}
+$('bBike').onclick=()=>connectBike(false);
 $('bHr').onclick=async()=>{
-  if(!navigator.bluetooth) return setConn('Ingen Web Bluetooth i den här webbläsaren.',false);
+  if(!navigator.bluetooth) return noBT();
   try{ const d=await navigator.bluetooth.requestDevice({filters:[{services:[HRS]}]});
     const h=await (await (await d.gatt.connect()).getPrimaryService(HRS)).getCharacteristic(HRM);
     h.addEventListener('characteristicvaluechanged',e=>parseHR(e.target.value)); await h.startNotifications();
     dev.hr=d; setConn(($('conn').textContent.startsWith('✓')?$('conn').textContent+' ':'')+'❤ Pulsband anslutet.',true);
-  }catch(e){ setConn('Pulsband: '+e.message,false); }
+  }catch(e){ setConn('Pulsband: '+errTxt(e),false); }
 };
+let cpmLast=null;
+function parseCPM(v){ const fl=v.getUint16(0,true); st.p=Math.max(0,v.getInt16(2,true)); let o=4;
+  if(fl&1)o+=1; if(fl&4)o+=2; if(fl&16)o+=6;
+  if(fl&32){ const r=v.getUint16(o,true), t=v.getUint16(o+2,true); if(cpmLast){ const dr=(r-cpmLast[0]+65536)%65536, dt=((t-cpmLast[1]+65536)%65536)/1024; if(dt>0) st.cad=dr/dt*60; else if(dr===0) st.cad*=.7; } cpmLast=[r,t]; } }
 $('bSim').onclick=()=>{ st.sim=true; setConn('🎮 Simulatorläge. Välj en åktur och styr watt med pilarna.',true); };
 
 function parseIBD(v){
