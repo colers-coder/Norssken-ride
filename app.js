@@ -7,6 +7,7 @@ import { PLAN } from './plan.js';
 import * as Strava from './strava.js';
 import * as A from './audio.js';
 import * as Sync from './sync.js';
+import * as Bikes from './bikes.js';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -250,14 +251,23 @@ function stepRider(r, P, dt, cda) {
 // ---------- värld och cyklister ----------
 const world = new World($('world'), { quality: S.quality });
 const scene = world.scene;
-const player = { name: Prof.active().name, s: 0, d: 0, v: 0, mass: S.kg + 9, lane: 1.0, obj: makeRider(0x3ff2e0, 0xffffff, 0x1b1f2a) };
+const bikeOK = id => Bikes.unlocked(Bikes.byId(id), Bikes.stats(), S.allBikes);
+if (!bikeOK(S.bike || 'road')) S.bike = 'road';
+let BIKE = Bikes.byId(S.bike);
+const player = { name: Prof.active().name, s: 0, d: 0, v: 0, mass: S.kg + 9 + BIKE.kg, lane: 1.0, obj: makeRider(0x3ff2e0, 0xffffff, BIKE.color, BIKE.id) };
 scene.add(player.obj);
+function setBike(id) {
+  BIKE = Bikes.byId(id); S.bike = BIKE.id; saveS();
+  const old = player.obj; player.obj = makeRider(0x3ff2e0, 0xffffff, BIKE.color, BIKE.id);
+  player.obj.position.copy(old.position); player.obj.quaternion.copy(old.quaternion); scene.remove(old); scene.add(player.obj);
+  player.mass = S.kg + 9 + BIKE.kg;
+}
 // Cyklisterna: förebilder och finurliga gubbar. pass = när du kör om dem, by = när de kör om dig.
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const BOTS = [
   { name: 'David Goggins', tag: '💀 Goggins', wkg: 3.5, col: 0x222222, pass: ['Du körde om David Goggins! Han ser glad ut, nu har han någon att jaga.', 'Goggins blir omkörd. Han skriver upp det i sin dagbok.'], by: ['David Goggins drar förbi. Han har inte ens börjat bli trött.', 'Goggins körde om dig. Hans blick säger: ett varv till.'] },
   { name: 'Andreas Almgren', tag: '🏃 Almgren', wkg: 3.1, col: 0xffd84f, pass: ['Du körde om Andreas Almgren! Han är van vid löparskor, inte pedaler.', 'Almgren blir omkörd och funderar på att springa i stället.'], by: ['Andreas Almgren susar förbi med löparsteg på pedalerna.', 'Almgren körde om dig. Häng på, han har bra fart!'] },
-  { name: 'Kristian Blummenfelt', tag: '🇳🇴 Blummenfelt', wkg: 3.8, col: 0xd32f2f, pass: ['Du körde om Kristian Blummenfelt! Han kollar sina mätvärden förvånat.'], by: ['Blummenfelt maler förbi med hög watt och låg kadens.'] },
+  { name: 'Kristian Blummenfelt', tag: '🇳🇴 Blummenfelt', wkg: 4.36, cda: 0.25, bike: 'tt', col: 0xd32f2f, pass: ['Du körde om Kristian Blummenfelt?! Han måste ha punkterat.', 'Blummenfelt blir omkörd. Han höjer watten direkt.'], by: ['Kristian Blummenfelt dundrar förbi i 44 km/h på sin tempocykel.', 'Blummenfelt susar förbi i full Ironman-utrustning. Försök hänga på!', 'Det blåser till. Blummenfelt körde om dig i över 40 km/h.'] },
   { name: 'Lucy Charles-Barclay', tag: '🏊 Lucy C-B', wkg: 3.3, col: 0x4fa8ff, pass: ['Du körde om Lucy Charles-Barclay! Hon var först upp ur vattnet, du är först på cykeln.'], by: ['Lucy Charles-Barclay drar förbi. Håll avståndet, ingen drafting!'] },
   { name: 'Patrick Lange', tag: '🌺 Lange', wkg: 3.6, col: 0x7dff6a, pass: ['Du körde om Patrick Lange! Han sparar sig till maran.'], by: ['Patrick Lange körde om dig. Han ser redan ut att tänka på löpningen.'] },
   { name: 'Älg-Åke', tag: '🫎 Älg-Åke', wkg: 2.3, col: 0x8d6e63, pass: ['Du körde om Älg-Åke. Han har cyklat sedan 1974 och tänker inte sluta.', 'Älg-Åke blir omkörd och tutar med sin gamla ringklocka.'], by: ['Älg-Åke drar förbi på sin 30 år gamla stålcykel. Pinsamt!'] },
@@ -266,7 +276,7 @@ const BOTS = [
   { name: 'Mjölk-Mats', tag: '🐄 Mjölk-Mats', wkg: 2.9, col: 0xffffff, pass: ['Du körde om Mjölk-Mats! Korna i hagen buar.'], by: ['Mjölk-Mats drar förbi. Benen är byggda av mjölk och vedhuggning.'] },
   { name: 'Pannkaks-Pelle', tag: '🥞 Pannkaks-Pelle', wkg: 2.5, col: 0xff9a3c, pass: ['Du körde om Pannkaks-Pelle. Han lovar att komma ikapp efter nästa pannkaka.'], by: ['Pannkaks-Pelle körde om dig. Kolhydratladdning fungerar tydligen!'] },
 ].map((b, i) => {
-  const o = makeRider(b.col, i % 2 ? 0x222222 : 0xffffff, [0x8b0000, 0x0d47a1, 0x1b5e20, 0x212121][i % 4]);
+  const o = makeRider(b.col, b.bike === 'tt' ? 0xd32f2f : i % 2 ? 0x222222 : 0xffffff, b.bike === 'tt' ? 0x101418 : [0x8b0000, 0x0d47a1, 0x1b5e20, 0x212121][i % 4], b.bike || 'road');
   o.add(nameTag(b.tag)); scene.add(o);
   return { ...b, s: 0, d: 0, v: 8, mass: 72, lane: [-1.6, -0.4, 0.8, 2.0][i % 4], ph: i * 1.7, obj: o, rel: 0 };
 });
@@ -299,7 +309,7 @@ let pbSnap = null, lastHistKey = null, lastStats = null;
 function startRide(w, resume) {
   if (B.status !== 'ok' && !sim.on) { pendingWk = w; pendingResume = resume || null; $('nobike').classList.remove('hidden'); return; }
   keepAwake(); A.initAudio();
-  player.mass = S.kg + 9; player.d = 0.5; player.s = 0.5; player.v = 0; world._cam = null;
+  player.mass = S.kg + 9 + BIKE.kg; player.d = 0.5; player.s = 0.5; player.v = 0; world._cam = null;
   Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, brickToast: false, beepIdx: -1, tiz: [0, 0, 0, 0, 0, 0], hrOff: 0, hrCtlT: 0 });
   minBuf = []; lastGrade = null; pbSnap = { pb: JSON.stringify(PB), pbt: JSON.stringify(PBT) };
   if (resume) {
@@ -365,10 +375,13 @@ function endRide() {
    <tr><td>Energiintag</td><td><b>${ride.fuel} av ${ride.fuel + ride.fuelMissed}</b></td><td>Varv</td><td><b>${ride.lap}</b></td></tr></table>${segHtml}
    ${ride.tiz.slice(1).some(x => x) ? '<h2>Tid i pulszoner</h2><table><tr>' + [1, 2, 3, 4, 5].map(z => `<td style="color:${HRZC[z]}">Z${z}<br><b>${fmt(ride.tiz[z])}</b></td>`).join('') + '</tr></table>' : ''}
    <p class="st">Ironman-prognos cykel: ${Math.round(imW)} W på plan väg ≈ ${imH.toFixed(1)} h för 180 km (grov uppskattning).</p>`;
+  const unlockedBefore = Bikes.BIKES.filter(b => bikeOK(b.id)).map(b => b.id);
   const h = JSON.parse(localStorage.getItem('nr_hist') || '[]');
   lastHistKey = Math.round(r[0].ts / 60000); lastStats = { np: Math.round(np), tss, ifac: IF, ftp: S.ftp, kj };
   h.push({ key: lastHistKey, sport: 'ride', date: new Date().toLocaleDateString('sv-SE'), name: ride.wk.name, route: R.ROUTE.name, sec: r.length, km: km.toFixed(1), avg: Math.round(avg), np: Math.round(np), tss, ftp: S.ftp });
   localStorage.setItem('nr_hist', JSON.stringify(h));
+  const newBikes = Bikes.BIKES.filter(b => bikeOK(b.id) && !unlockedBefore.includes(b.id));
+  if (newBikes.length) { $('sumtxt').insertAdjacentHTML('afterbegin', newBikes.map(b => `<p style="font-size:20px">🔓 Ny cykel upplåst: <b style="color:var(--cy)">${b.icon} ${b.name}</b>. Välj den i garaget!</p>`).join('')); setTimeout(() => A.chime(), 400); }
   lastSummary = { name: `${ride.wk.name} – ${R.ROUTE.name}`, desc: `NORRSKEN Ride · ${km.toFixed(1)} km · NP ${Math.round(np)} W · TSS ${tss}${ride.segRes.filter(x => x.pb).length ? ' · ' + ride.segRes.filter(x => x.pb).map(x => '🥇 ' + x.name + ' ' + fmt(x.t)).join(', ') : ''}` };
   $('bStrava').disabled = false; $('bStrava').textContent = '🟧 Ladda upp till Strava';
   $('stravaRes').innerHTML = 'Du kan också ladda ner filen och ladda upp den på strava.com → Ladda upp aktivitet → Fil.';
@@ -442,7 +455,7 @@ function step(dt) {
   // drafting
   ride.draft = false;
   for (const b of BOTS) { const gap = wrapD(b.s - player.s); if (gap > 0.8 && gap < 7 && Math.abs(b.lane - player.lane) < 1.1) ride.draft = true; }
-  const cda = ride.draft ? 0.32 * 0.68 : 0.32;
+  const cda = BIKE.cda * (ride.draft ? 0.68 : 1);
   const prevD = player.d;
   if (S.spdsrc === 'bike' && !sim.on && fresh && B.speed > 0) { player.v += (B.speed / 3.6 - player.v) * Math.min(1, dt * 2); player.d += player.v * dt; player.s = ((player.d % R.L) + R.L) % R.L; }
   else stepRider(player, P, dt, cda);
@@ -454,7 +467,7 @@ function step(dt) {
     const g = R.grade(b.s);
     let bp = b.wkg * b.mass * (1 + 0.08 * Math.sin(ride.t / 37 + b.ph) + 0.04 * Math.sin(ride.t / 9 + b.ph * 3));
     if (g > 3) bp *= 1.12; if (g < -2.5) bp *= 0.35;
-    stepRider(b, bp, dt, 0.33);
+    stepRider(b, bp, dt, b.cda || 0.33);
   }
   stepRider(ghost, S.ftp * S.impct / 100, dt, 0.32);
   // pass
@@ -743,6 +756,20 @@ function renderStrava() {
    <div class="row"><input id="stId" placeholder="Client ID" value="${c.id || ''}" inputmode="numeric"><input id="stSec" placeholder="Client Secret" value="${c.secret || ''}" type="password"><button class="pri" id="stGo">Koppla Strava</button></div>`;
   $('stGo').onclick = () => { const id = $('stId').value, sec = $('stSec').value; if (!id || !sec) return toast('Fyll i både Client ID och Client Secret'); Strava.setApp(id, sec); Strava.authorize(); };
 }
+function renderGarage() {
+  const el = $('garage'), st = Bikes.stats(), admin = Prof.active().admin;
+  const pct = (v, m) => m ? Math.min(100, v / m * 100) : 100;
+  el.innerHTML = `<p class="st">Du har cyklat <b>${st.km.toFixed(0)} km</b> i appen. Bästa snittfart på ett pass (minst 10 min): <b>${st.best.toFixed(1)} km/h</b>. Cykeln påverkar den virtuella farten, inte watten du trampar.</p>
+   <div class="garage">${Bikes.BIKES.map(b => {
+     const ok = bikeOK(b.id), cur = b.id === BIKE.id;
+     const eff = Math.round((b.cda / 0.32 - 1) * 100), effTxt = eff ? `Luftmotstånd ${eff > 0 ? '+' : ''}${eff} %` : 'Standard';
+     const req = ok ? '' : `<div class="req">🔒 ${b.km} km${b.spd ? ` och snitt ${b.spd} km/h` : ''}<div class="pbar"><i style="width:${Math.min(pct(st.km, b.km), b.spd ? pct(st.best, b.spd) : 100)}%"></i></div></div>`;
+     return `<div class="bike${ok ? '' : ' locked'}${cur ? ' cur' : ''}" data-id="${b.id}"><div class="bi">${b.icon}</div><b>${b.name}</b><small>${b.era} · ${effTxt}${b.kg ? ` · ${b.kg > 0 ? '+' : ''}${b.kg} kg` : ''}</small><span>${b.desc}</span>${req}${cur ? '<em>✓ Vald</em>' : ''}</div>`;
+   }).join('')}</div>
+   ${admin ? `<label style="font-size:13px;opacity:.75"><input type="checkbox" id="allBikes" ${S.allBikes ? 'checked' : ''}> Lås upp alla cyklar (admin, för test)</label>` : ''}`;
+  el.querySelectorAll('.bike').forEach(d => d.onclick = () => { if (!bikeOK(d.dataset.id)) return toast('🔒 Den cykeln är inte upplåst än'); setBike(d.dataset.id); renderGarage(); toast(BIKE.icon + ' ' + BIKE.name + ' vald'); });
+  if ($('allBikes')) $('allBikes').onchange = e => { S.allBikes = e.target.checked; saveS(); if (!bikeOK(BIKE.id)) setBike('road'); renderGarage(); };
+}
 function renderWatch() {
   const el = $('watch');
   const st = !Strava.connected() ? '<p>Koppla Strava ovan först, så kan appen hämta passen automatiskt från Garmin och Apple Watch.</p>'
@@ -789,7 +816,7 @@ function renderForm() {
   $('formtxt').innerHTML = `<span style="color:#4fa8ff">■ Kondition (CTL) ${C[N].toFixed(0)}</span> · <span style="color:#ff4fd8">■ Trötthet (ATL) ${Aa[N].toFixed(0)}</span> · <span style="color:${tsb >= 0 ? '#7dff6a' : '#ff8a8a'}">■ Form (TSB) ${tsb.toFixed(0)}</span> · <span style="color:#ffd84f">FTP ${S.ftp} W</span><br>Senaste 90 dagarna, cykelpass i appen plus pass du hämtat från klockan. Form över 0 = utvilad, under −20 = tungt belastad.`;
 }
 function renderList() {
-  renderResume(); renderToday(); renderStrava(); renderWatch(); setTimeout(renderForm, 50);
+  renderResume(); renderToday(); renderStrava(); renderWatch(); renderGarage(); setTimeout(renderForm, 50);
   const g = $('wklist'); g.innerHTML = '';
   allWorkouts().forEach(w => {
     const d = document.createElement('div'); d.className = 'wk';
@@ -821,7 +848,7 @@ function loop() {
     if (run) { ride.t += dt; acc += dt; if (acc >= 1) { acc -= 1; sample(); } }
   } else { // förhandsvisning på startsidan
     live.p = 0; player.d += 9 * dt; player.s = player.d % R.L; player.v = 9;
-    for (const b of BOTS) stepRider(b, b.wkg * b.mass, dt, 0.33);
+    for (const b of BOTS) stepRider(b, b.wkg * b.mass, dt, b.cda || 0.33);
     stepRider(ghost, S.ftp * S.impct / 100, dt, 0.32);
   }
   placeObj(player, dt, ride.on ? live.cad : 80);
