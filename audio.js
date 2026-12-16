@@ -7,9 +7,26 @@ function noise(seconds, brown) {
   for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w; }
   return b;
 }
-let white = null;
+let white = null, roadG = null, roadF = null, unlockEl = null;
+// Tyst WAV som spelas i en <audio>-tagg: får iPhone att räkna ljudet som media (spelas även med ljudlös-knappen på).
+function silentWav() {
+  const n = 8000, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, s) => [...s].forEach((c, i) => b[o + i] = c.charCodeAt(0));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44);
+  let bin = ''; b.forEach(x => bin += String.fromCharCode(x)); return 'data:audio/wav;base64,' + btoa(bin);
+}
+function unlock() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+  if (!unlockEl) { unlockEl = new Audio(silentWav()); unlockEl.loop = true; unlockEl.setAttribute('playsinline', ''); }
+  unlockEl.play().catch(() => { });
+  if (ctx && ctx.state !== 'running') ctx.resume().catch(() => { });
+}
+// Webbläsare pausar ljudet tills man trycker: väck det vid varje tryck.
+['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, () => { if (ctx) unlock(); }, { passive: true }));
+export const state = () => ctx ? ctx.state : 'inte startat';
 export function initAudio() {
-  if (ctx) { ctx.resume(); return; }
+  unlock();
+  if (ctx) return;
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   ctx = new AC(); master = ctx.createGain(); master.gain.value = on ? 0.9 : 0; master.connect(ctx.destination);
   white = noise(3, false);
@@ -17,8 +34,24 @@ export function initAudio() {
   windF = ctx.createBiquadFilter(); windF.type = 'lowpass'; windF.frequency.value = 400;
   windG = ctx.createGain(); windG.gain.value = 0;
   src.connect(windF).connect(windG).connect(master); src.start();
+  // däckens rullande brus mot vägen
+  const rs = ctx.createBufferSource(); rs.buffer = noise(3, true); rs.loop = true;
+  roadF = ctx.createBiquadFilter(); roadF.type = 'bandpass'; roadF.frequency.value = 180; roadF.Q.value = 0.9;
+  roadG = ctx.createGain(); roadG.gain.value = 0;
+  rs.connect(roadF).connect(roadG).connect(master); rs.start();
+  ctx.resume().catch(() => { });
 }
-export function wind(v) { if (!ctx) return; const k = Math.min(1, v / 16); windG.gain.setTargetAtTime(0.22 * k * k, ctx.currentTime, 0.4); windF.frequency.setTargetAtTime(250 + k * 1100, ctx.currentTime, 0.4); }
+// fåglar i skogen då och då
+export function bird() {
+  if (!ctx || !on) return; const t = ctx.currentTime, base = 2600 + Math.random() * 1800, n = 2 + Math.floor(Math.random() * 4);
+  for (let i = 0; i < n; i++) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), s = t + i * (0.12 + Math.random() * 0.08);
+    o.type = 'sine'; o.frequency.setValueAtTime(base, s); o.frequency.exponentialRampToValueAtTime(base * (1.2 + Math.random() * 0.5), s + 0.07);
+    g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.05, s + 0.01); g.gain.exponentialRampToValueAtTime(0.001, s + 0.1);
+    o.connect(g).connect(master); o.start(s); o.stop(s + 0.12);
+  }
+}
+export function wind(v) { if (!ctx) return; const k = Math.min(1, v / 14), t = ctx.currentTime; windG.gain.setTargetAtTime(0.06 + 0.4 * k * k, t, 0.4); windF.frequency.setTargetAtTime(300 + k * 1300, t, 0.4); roadG.gain.setTargetAtTime(0.25 * Math.min(1, v / 8), t, 0.3); roadF.frequency.setTargetAtTime(120 + v * 12, t, 0.3); }
 export function beep(f = 880, d = 0.12, vol = 0.22, when = 0) {
   if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + when;
   o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + d);

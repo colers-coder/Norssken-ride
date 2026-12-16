@@ -375,7 +375,7 @@ $('bBack').onclick = () => { $('sum').classList.add('hidden'); $('start').classL
 $('simr').oninput = e => { sim.w = +e.target.value; $('simw').textContent = sim.w; };
 addEventListener('keydown', e => { if (!sim.on) return; if (e.key === 'ArrowUp') sim.w = Math.min(600, sim.w + 10); if (e.key === 'ArrowDown') sim.w = Math.max(0, sim.w - 10); $('simr').value = sim.w; $('simw').textContent = sim.w; });
 $('bSound').textContent = A.sound.on ? '🔊 Ljud' : '🔇 Ljud';
-$('bSound').onclick = () => { A.initAudio(); $('bSound').textContent = A.sound.toggle() ? '🔊 Ljud' : '🔇 Ljud'; };
+$('bSound').onclick = () => { A.initAudio(); const on = A.sound.toggle(); $('bSound').textContent = on ? '🔊 Ljud' : '🔇 Ljud'; if (on) A.chime(); log('Ljud: ' + (on ? 'på' : 'av') + ' (' + A.state() + ')'); };
 $('fuel').onclick = () => { ride.fuel++; $('fuel').classList.add('hidden'); toast('👍 Bra! Magen tränas för Ironman'); clearTimeout(fuelTimer); };
 let fuelTimer = 0;
 
@@ -826,7 +826,7 @@ function loop() {
     pbGhost.s = ((actSeg.a + Math.min(actSeg.b - actSeg.a, (i + Math.min(1, f)) * 10)) % R.L + R.L) % R.L;
     pbGhost.obj.visible = true; placeObj(pbGhost, dt, 90);
   } else pbGhost.obj.visible = false;
-  if (ride.on) A.wind(player.v);
+  if (ride.on) { A.wind(ride.paused || ride.waiting ? 0 : player.v); if (!ride.paused && player.v > 3 && Math.random() < 0.0012) A.bird(); }
   const phase = R.ROUTE.night ? 1 : ride.on ? R.smooth(25 * 60, 35 * 60, ride.t) : 0;
   world.setPhase(phase);
   world.update(T, dt, player, R.elev(player.s) > 165 ? 1 : 0);
