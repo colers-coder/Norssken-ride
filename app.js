@@ -18,14 +18,14 @@ const LOG = [];
 function log(t) { LOG.push(new Date().toLocaleTimeString('sv-SE') + ' ' + t); if (LOG.length > 10) LOG.shift(); const d = $('dbg'); if (d) d.textContent = LOG.join('\n'); console.log(t); }
 
 // ---------- inställningar ----------
-const S = Object.assign({ ftp: 200, kg: 75, impct: 70, carbs: 80, spdsrc: 'virt', quality: 'high', stravaAuto: false }, JSON.parse(localStorage.getItem('nr_settings') || '{}'));
+const S = Object.assign({ ftp: 200, kg: 75, impct: 70, carbs: 80, ctrl: 'off', spdsrc: 'virt', quality: 'high', stravaAuto: false }, JSON.parse(localStorage.getItem('nr_settings') || '{}'));
 const saveS = () => localStorage.setItem('nr_settings', JSON.stringify(S));
 ['ftp', 'kg', 'impct', 'carbs'].forEach(k => { $(k).value = S[k]; $(k).onchange = () => { S[k] = +$(k).value; saveS(); renderList(); }; });
 // bana
 Object.entries(R.ROUTES).forEach(([id, r]) => $('route').insertAdjacentHTML('beforeend', `<option value="${id}">${r.name}</option>`));
 $('route').value = R.ROUTE.id; $('routeDesc').textContent = R.ROUTE.desc;
 $('route').onchange = () => { localStorage.setItem('nr_route', $('route').value); location.reload(); };
-['spdsrc', 'quality'].forEach(k => { $(k).value = S[k]; $(k).onchange = () => { S[k] = $(k).value; saveS(); if (k === 'quality') toast('Grafikläget gäller när du laddar om sidan'); }; });
+['spdsrc', 'quality', 'ctrl'].forEach(k => { $(k).value = S[k]; $(k).onchange = () => { S[k] = $(k).value; saveS(); if (k === 'quality') toast('Grafikläget gäller när du laddar om sidan'); if (k === 'ctrl') applyCtrlMode(); }; });
 
 // ---------- pass ----------
 const W = (min, a, b, info) => [min * 60, a, b ?? a, info];
@@ -128,7 +128,7 @@ async function bikeSetup(device) {
       const cp = await svc.getCharacteristic(CP);
       cp.removeEventListener('characteristicvaluechanged', onCP); cp.addEventListener('characteristicvaluechanged', onCP);
       await cp.startNotifications(); B.cp = cp;
-      cpSend(0x00, [0x00]); cpSend(0x07, [0x07]);
+      if (S.ctrl !== 'off') { cpSend(0x00, [0x00]); cpSend(0x07, [0x07]); }
     } catch (e) { B.cp = null; B.feat = { res: false, power: false, sim: false }; log('Ingen styrning av motståndet: ' + errTxt(e)); }
   } else {
     const c = await (await srv.getPrimaryService(CPS)).getCharacteristic(CPM);
@@ -286,8 +286,13 @@ $('nbSim').onclick = () => { $('nobike').classList.add('hidden'); sim.on = true;
 $('nbBack').onclick = () => $('nobike').classList.add('hidden');
 
 function curTargetW() { if (!ride.segs) return 0; const s = ride.segs[ride.segIdx]; if (!s) return 0; return (s[1] + (s[2] - s[1]) * (ride.segT / s[0])) * S.ftp * ride.adj; }
-function applyTarget(force) {
+function applyCtrlMode() { // släpp eller ta kontroll över motståndet
   if (!B.cp) return;
+  if (S.ctrl === 'off') { cpSend(0x01, [0x01]); log('Appen styr inte motståndet – du växlar själv'); }
+  else { cpSend(0x00, [0x00]); cpSend(0x07, [0x07]); lastGrade = null; }
+}
+function applyTarget(force) {
+  if (!B.cp || S.ctrl === 'off') return;
   const tw = curTargetW();
   if (B.feat.power) setTargetPower(tw);
   else if (B.feat.res && force) { const [mn, mx] = B.resRange; setResistance(mn + (mx - mn) * Math.min(1, tw / (S.ftp * 1.3))); }
@@ -296,7 +301,8 @@ function endRide() {
   if (!ride.on) return;
   ride.on = false; A.wind(0); $('fuel').classList.add('hidden'); $('wait').classList.add('hidden'); $('seg').classList.add('hidden');
   ['hud', 'ctrl', 'chips', 'riders', 'bottom', 'simbox'].forEach(id => $(id).classList.add('hidden'));
-  if (B.cp && B.feat.power) setTargetPower(80);
+  if (S.ctrl === 'off') { }
+  else if (B.cp && B.feat.power) setTargetPower(80);
   else if (B.cp && B.feat.sim) setGrade(0);
   const r = ride.rec; if (r.length < 10) { $('start').classList.remove('hidden'); renderList(); return; }
   const ps = r.map(x => x.p), avg = ps.reduce((a, b) => a + b, 0) / ps.length;
@@ -417,9 +423,10 @@ function step(dt) {
       if (ride.segIdx >= ride.segs.length) { toast('Passet klart! 🎉'); endRide(); return; }
       applyTarget(true); A.beep(1046, 0.35, 0.25); const n = ride.segs[ride.segIdx]; toast(`${n[3]?.txt ? n[3].txt + ' · ' : ''}${Math.round(n[1] * S.ftp * ride.adj)} W i ${fmt(n[0])}`);
     } else if (s && s[1] !== s[2]) { ergAcc += dt; if (ergAcc > 3) { ergAcc = 0; applyTarget(false); } }
-  } else if (B.cp && !sim.on) { // fri åkning: skicka lutning
-    const g = Math.round((R.grade(player.s) * ride.adj - (ride.draft ? 0.8 : 0)) * 10) / 10, t = now();
-    if (t - lastGradeT > 2000 && (lastGrade === null || Math.abs(g - lastGrade) >= 0.4 || (t - lastGradeT > 8000 && g !== lastGrade))) {
+  } else if (B.cp && !sim.on && S.ctrl === 'all') { // fri åkning: skicka utjämnad lutning, sällan
+    let avg = 0; for (let k = 0; k <= 10; k++) avg += R.grade(player.s + k * 20); avg /= 11;
+    const g = Math.round(avg * 0.6 * ride.adj), t = now();
+    if (t - lastGradeT > 10000 && (lastGrade === null || Math.abs(g - lastGrade) >= 1)) {
       lastGradeT = t; lastGrade = g;
       if (B.feat.sim) setGrade(g);
       else if (B.feat.res) { const [mn, mx] = B.resRange; setResistance(mn + (mx - mn) * Math.max(0, Math.min(1, (g + 3) / 14))); }
@@ -499,7 +506,7 @@ function hud() {
   const gap = wrapD(ghost.s - player.s); $('ghost').textContent = `IM-tempo ${gap > 0 ? '+' : ''}${Math.round(gap)} m`;
   if (ride.segs) {
     const tw = curTargetW(), s = ride.segs[ride.segIdx];
-    $('target').textContent = `Mål ${Math.round(tw)} W${B.feat.power && B.cp ? ' · ERG' : ''}`;
+    $('target').textContent = `Mål ${Math.round(tw)} W${B.feat.power && B.cp && S.ctrl !== 'off' ? ' · ERG' : ''}`;
     $('pw').style.color = Math.abs(P - tw) < tw * 0.08 ? '#7dff6a' : P < tw ? '#ffd84f' : '#ff7a7a';
     const ct = s && s[3] && s[3].cad; $('cad').style.color = ct ? (live.cad >= ct[0] && live.cad <= ct[1] + 3 ? '#7dff6a' : '#ffd84f') : ''; $('cadt').textContent = ct ? `mål ${ct[0]}–${ct[1]}` : (s && s[3]?.txt || '');
     $('intv').textContent = s ? `${ride.segIdx + 1}/${ride.segs.length} · ${fmt(s[0] - ride.segT)} kvar` : '';
@@ -508,7 +515,7 @@ function hud() {
     const tw = S.ftp * S.impct / 100, left = Math.max(0, ride.wk.dist - player.d);
     $('target').textContent = `IM-tempo ${Math.round(tw)} W`; $('pw').style.color = Math.abs(P - tw) < tw * 0.07 ? '#7dff6a' : P < tw ? '#ffd84f' : '#ff7a7a';
     $('intv').textContent = `${(left / 1000).toFixed(1)} km kvar · ${fmt(left / Math.max(3, player.v))}`; $('cadt').textContent = '';
-  } else { $('target').textContent = B.feat.sim && B.cp ? 'Backar på cykeln' : B.feat.res && B.cp ? 'Motstånd följer backar' : 'Fri åkning'; $('pw').style.color = ''; $('intv').textContent = ''; $('cadt').textContent = ''; }
+  } else { $('target').textContent = S.ctrl !== 'all' ? 'Du växlar själv' : B.feat.sim && B.cp ? 'Backar på cykeln' : B.feat.res && B.cp ? 'Motstånd följer backar' : 'Fri åkning'; $('pw').style.color = ''; $('intv').textContent = ''; $('cadt').textContent = ''; }
   // status
   if (sim.on) chip('dBike', 'tBike', 'ok', 'Simulator');
   else if (B.status === 'ok') { const f = bikeFresh(); chip('dBike', 'tBike', f ? 'ok' : 'warn', f ? `Cykel · ${Math.round(B.rate / 5)} data/s` : 'Cykel · ingen data'); }
