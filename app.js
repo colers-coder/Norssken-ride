@@ -266,19 +266,21 @@ function setBike(id) {
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const BOTS = [
   { name: 'David Goggins', tag: '💀 Goggins', wkg: 3.5, col: 0x222222, pass: ['Du körde om David Goggins! Han ser glad ut, nu har han någon att jaga.', 'Goggins blir omkörd. Han skriver upp det i sin dagbok.'], by: ['David Goggins drar förbi. Han har inte ens börjat bli trött.', 'Goggins körde om dig. Hans blick säger: ett varv till.'] },
-  { name: 'Andreas Almgren', tag: '🏃 Almgren', wkg: 3.1, col: 0xffd84f, pass: ['Du körde om Andreas Almgren! Han är van vid löparskor, inte pedaler.', 'Almgren blir omkörd och funderar på att springa i stället.'], by: ['Andreas Almgren susar förbi med löparsteg på pedalerna.', 'Almgren körde om dig. Häng på, han har bra fart!'] },
+  { name: 'Andreas Almgren', tag: '🏃 Almgren', kind: 'run', vBase: 22, k: 0.05, col: 0xffd84f, pass: ['Du körde om Andreas Almgren! Fast han springer, så det är inte helt rättvist.', 'Almgren blir omkörd. Han spurtar nog ikapp på nästa varv.'], by: ['Andreas Almgren springer om dig! Till fots. I 22 km/h.', 'Almgren springer förbi med lätta steg. Han har inte ens en cykel.', 'Almgren sprang om dig. Det säger en del om farten idag.'] },
+  { name: 'Johannes Høsflot Klæbo', tag: '⛷️ Klæbo', kind: 'ski', vBase: 27, k: 0.035, col: 0xd32f2f, acc: 0x0d47a1, pass: ['Du körde om Johannes Høsflot Klæbo! Han glömde nog valla rullskidorna.', 'Klæbo blir omkörd. Han sparar sig till spurten.'], by: ['Johannes Høsflot Klæbo stakar förbi på rullskidor!', 'Klæbo springer uppför på skidorna och drar ifrån.', 'Klæbo körde om dig. Ingen spurtar som han.'] },
   { name: 'Kristian Blummenfelt', tag: '🇳🇴 Blummenfelt', wkg: 4.36, cda: 0.25, bike: 'tt', col: 0xd32f2f, pass: ['Du körde om Kristian Blummenfelt?! Han måste ha punkterat.', 'Blummenfelt blir omkörd. Han höjer watten direkt.'], by: ['Kristian Blummenfelt dundrar förbi i 44 km/h på sin tempocykel.', 'Blummenfelt susar förbi i full Ironman-utrustning. Försök hänga på!', 'Det blåser till. Blummenfelt körde om dig i över 40 km/h.'] },
-  { name: 'Lucy Charles-Barclay', tag: '🏊 Lucy C-B', wkg: 3.3, col: 0x4fa8ff, pass: ['Du körde om Lucy Charles-Barclay! Hon var först upp ur vattnet, du är först på cykeln.'], by: ['Lucy Charles-Barclay drar förbi. Håll avståndet, ingen drafting!'] },
-  { name: 'Patrick Lange', tag: '🌺 Lange', wkg: 3.6, col: 0x7dff6a, pass: ['Du körde om Patrick Lange! Han sparar sig till maran.'], by: ['Patrick Lange körde om dig. Han ser redan ut att tänka på löpningen.'] },
+  { name: 'Arnold Schwarzenegger', tag: '💪 Arnold', wkg: 2.9, mass: 112, muscle: true, cigar: true, col: 0x2e7d32, pass: ['Du körde om Arnold Schwarzenegger! Musklerna väger mer än cykeln.', 'Arnold blir omkörd och tuggar irriterat på cigarren.'], by: ['Arnold Schwarzenegger trampar förbi med cigarren i munnen. Varenda muskel jobbar.', 'Arnold körde om dig. Vaderna är större än ditt huvud.'] },
+  { name: 'Mjölksyre-Monstret', tag: '👹 Mjölksyran', wkg: 3.2, giant: 1.35, col: 0xb71c1c, pass: ['Du körde om Mjölksyre-Monstret! Benen bränner men du vann.', 'Mjölksyre-Monstret blir omkört och vrålar av ilska.'], by: ['Mjölksyre-Monstret kommer ikapp. Känner du hur det bränner i låren?', 'Mjölksyre-Monstret körde om dig. Det är dags att ta tillbaka kontrollen!'] },
   { name: 'Älg-Åke', tag: '🫎 Älg-Åke', wkg: 2.3, col: 0x8d6e63, pass: ['Du körde om Älg-Åke. Han har cyklat sedan 1974 och tänker inte sluta.', 'Älg-Åke blir omkörd och tutar med sin gamla ringklocka.'], by: ['Älg-Åke drar förbi på sin 30 år gamla stålcykel. Pinsamt!'] },
   { name: 'Tant Turbo', tag: '👵 Tant Turbo', wkg: 2.7, col: 0xff4fd8, pass: ['Du körde om Tant Turbo! Hon ropar att hon bara värmer upp.'], by: ['Tant Turbo, 78 år, körde om dig. Med en korg full av bullar.', 'Tant Turbo susar förbi. "Lite mer fart, gubben!"'] },
   { name: 'Kaffe-Kjell', tag: '☕ Kaffe-Kjell', wkg: 2.0, col: 0x6d4c41, pass: ['Du körde om Kaffe-Kjell. Han stannar ändå snart för en fika.', 'Kaffe-Kjell blir omkörd och spiller lite kaffe.'], by: ['Kaffe-Kjell körde om dig. Han har druckit sin fjärde kopp.'] },
   { name: 'Mjölk-Mats', tag: '🐄 Mjölk-Mats', wkg: 2.9, col: 0xffffff, pass: ['Du körde om Mjölk-Mats! Korna i hagen buar.'], by: ['Mjölk-Mats drar förbi. Benen är byggda av mjölk och vedhuggning.'] },
   { name: 'Pannkaks-Pelle', tag: '🥞 Pannkaks-Pelle', wkg: 2.5, col: 0xff9a3c, pass: ['Du körde om Pannkaks-Pelle. Han lovar att komma ikapp efter nästa pannkaka.'], by: ['Pannkaks-Pelle körde om dig. Kolhydratladdning fungerar tydligen!'] },
 ].map((b, i) => {
-  const o = makeRider(b.col, b.bike === 'tt' ? 0xd32f2f : i % 2 ? 0x222222 : 0xffffff, b.bike === 'tt' ? 0x101418 : [0x8b0000, 0x0d47a1, 0x1b5e20, 0x212121][i % 4], b.bike || 'road');
+  const o = makeRider(b.col, b.acc || (b.bike === 'tt' ? 0xd32f2f : i % 2 ? 0x222222 : 0xffffff), b.bike === 'tt' ? 0x101418 : b.giant ? 0x111111 : [0x8b0000, 0x0d47a1, 0x1b5e20, 0x212121][i % 4], b.kind || b.bike || 'road', { muscle: b.muscle || b.giant, cigar: b.cigar, skin: b.giant ? 0x9c2b2b : undefined, horns: b.giant });
+  if (b.giant) o.scale.setScalar(b.giant);
   o.add(nameTag(b.tag)); scene.add(o);
-  return { ...b, s: 0, d: 0, v: 8, mass: 72, lane: [-1.6, -0.4, 0.8, 2.0][i % 4], ph: i * 1.7, obj: o, rel: 0 };
+  return { ...b, s: 0, d: 0, v: 8, mass: b.mass || 72, lane: [-1.6, -0.4, 0.8, 2.0][i % 4], ph: i * 1.7, obj: o, rel: 0 };
 });
 const ghost = { name: 'IM-tempo', s: 0, d: 0, v: 8, mass: S.kg + 9, lane: -2.2, obj: makeRider(0xff4fd8, 0xff4fd8, 0x3a0d33) };
 ghost.obj.add(nameTag('IM-tempo', '#ff9ef0')); ghost.obj.traverse(o => { if (o.material && !o.isSprite) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.55; } }); scene.add(ghost.obj);
@@ -465,6 +467,7 @@ function step(dt) {
   // bottar och skugga
   for (const b of BOTS) {
     const g = R.grade(b.s);
+    if (b.vBase) { const tgt = b.vBase / 3.6 * Math.max(0.35, 1 - b.k * Math.max(g, 0)) * (1 + Math.min(0.25, Math.max(-g, 0) * 0.04)) * (1 + 0.04 * Math.sin(ride.t / 23 + b.ph)); b.v += (tgt - b.v) * Math.min(1, dt * 0.6); b.d += b.v * dt; b.s = ((b.d % R.L) + R.L) % R.L; continue; }
     let bp = b.wkg * b.mass * (1 + 0.08 * Math.sin(ride.t / 37 + b.ph) + 0.04 * Math.sin(ride.t / 9 + b.ph * 3));
     if (g > 3) bp *= 1.12; if (g < -2.5) bp *= 0.35;
     stepRider(b, bp, dt, b.cda || 0.33);
@@ -848,7 +851,7 @@ function loop() {
     if (run) { ride.t += dt; acc += dt; if (acc >= 1) { acc -= 1; sample(); } }
   } else { // förhandsvisning på startsidan
     live.p = 0; player.d += 9 * dt; player.s = player.d % R.L; player.v = 9;
-    for (const b of BOTS) stepRider(b, b.wkg * b.mass, dt, b.cda || 0.33);
+    for (const b of BOTS) { if (b.vBase) { b.v = b.vBase / 3.6; b.d += b.v * dt; b.s = ((b.d % R.L) + R.L) % R.L; } else stepRider(b, b.wkg * b.mass, dt, b.cda || 0.33); }
     stepRider(ghost, S.ftp * S.impct / 100, dt, 0.32);
   }
   placeObj(player, dt, ride.on ? live.cad : 80);
