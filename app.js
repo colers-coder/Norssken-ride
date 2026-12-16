@@ -18,9 +18,9 @@ const LOG = [];
 function log(t) { LOG.push(new Date().toLocaleTimeString('sv-SE') + ' ' + t); if (LOG.length > 10) LOG.shift(); const d = $('dbg'); if (d) d.textContent = LOG.join('\n'); console.log(t); }
 
 // ---------- inställningar ----------
-const S = Object.assign({ ftp: 200, kg: 75, impct: 70, carbs: 80, ctrl: 'all', spdsrc: 'virt', quality: 'high', stravaAuto: false }, JSON.parse(localStorage.getItem('nr_settings') || '{}'));
+const S = Object.assign({ ftp: 200, kg: 75, impct: 70, carbs: 80, maxhr: 190, ctrl: 'all', spdsrc: 'virt', quality: 'high', stravaAuto: false }, JSON.parse(localStorage.getItem('nr_settings') || '{}'));
 const saveS = () => localStorage.setItem('nr_settings', JSON.stringify(S));
-['ftp', 'kg', 'impct', 'carbs'].forEach(k => { $(k).value = S[k]; $(k).onchange = () => { S[k] = +$(k).value; saveS(); renderList(); }; });
+['ftp', 'kg', 'impct', 'carbs', 'maxhr'].forEach(k => { $(k).value = S[k]; $(k).onchange = () => { S[k] = +$(k).value; saveS(); renderList(); }; });
 // bana
 Object.entries(R.ROUTES).forEach(([id, r]) => $('route').insertAdjacentHTML('beforeend', `<option value="${id}">${r.name}</option>`));
 $('route').value = R.ROUTE.id; $('routeDesc').textContent = R.ROUTE.desc;
@@ -36,6 +36,8 @@ const WORKOUTS = [
   { id: 'im90', name: 'Halv-Ironman 90 km', desc: 'Långpass i Ironman-tempo med energiplan och löppåminnelse efteråt. Bäst på Kustvägen.', free: true, dist: 90000, im: true },
   { id: 'im180', name: 'Ironman 180 km', desc: 'Hela cykeldistansen. Tävlingstempo, ät och drick var 20:e minut, spring direkt efteråt.', free: true, dist: 180000, im: true },
   { id: 'im60', name: 'IM-tempo 60 km', desc: 'Kortare generalrepetition i Ironman-tempo med energiplan.', free: true, dist: 60000, im: true },
+  { id: 'hrz2_60', name: 'Z2 på puls 60 min', desc: 'Appen justerar watten så att pulsen ligger i Z2. Kräver pulsband.', segs: () => [W(10, .45, .6, { txt: 'Uppvärmning' }), W(45, .65, .65, { txt: 'Håll pulsen i Z2', hrz: 2 }), W(5, .5, .42, { txt: 'Varva ner' })] },
+  { id: 'hrz2_90', name: 'Z2 på puls 90 min', desc: 'Lång aerob bas styrd på puls – watten anpassas efter dagsformen.', segs: () => [W(10, .45, .6, { txt: 'Uppvärmning' }), W(75, .65, .65, { txt: 'Håll pulsen i Z2', hrz: 2 }), W(5, .5, .42, { txt: 'Varva ner' })] },
   { id: 'z1_45', name: 'Lätt cykel 45 min', desc: 'Återhämtning i Z1–2 med lätt motstånd.', segs: () => [W(5, .42, .5, { txt: 'Mjuk start' }), W(35, .55, .55, { txt: 'Lätt Z1–2, ca 85–90 rpm' }), W(5, .5, .42, { txt: 'Varva ner' })] },
   { id: 'z2kad', name: 'Z2 + kadens 3×5', desc: '67 min jämn Z2 med 3 × 5 min hög kadens. Core efteråt.', after: CORE, segs: () => [W(10, .45, .55, { txt: 'Lugn uppvärmning i Z1' }), W(10, .66, .66, { txt: 'Jämn Z2, ca 85–90 rpm' }), W(5, .6, .6, HC), W(3, .55, .55, { txt: 'Lugnt' }), W(5, .6, .6, HC), W(3, .55, .55, { txt: 'Lugnt' }), W(5, .6, .6, HC), W(3, .55, .55, { txt: 'Lugnt' }), W(15, .68, .68, { txt: 'Jämn Z2 – sista biten' }), W(8, .55, .42, { txt: 'Varva ner' })] },
   { id: 'im', name: 'Ironman-tempo 3×15', desc: 'Lär kroppen din tävlingsfart. ~75 min.', segs: () => [W(10, .45, .65), W(15, S.impct / 100), W(5, .55), W(15, S.impct / 100), W(5, .55), W(15, S.impct / 100), W(10, .5, .4)] },
@@ -45,6 +47,22 @@ const WORKOUTS = [
   { id: 'rec', name: 'Återhämtning 30', desc: 'Lätt snurr, hög kadens.', segs: () => [W(30, .5)] },
   { id: 'ramp', name: 'Ramptest (FTP)', desc: '+20 W varje minut tills du inte orkar. Tryck Avsluta när du är slut. FTP = 75 % av bästa minuten.', ramp: true, segs: () => { const a = [W(5, .4)]; for (let i = 0; i < 40; i++) { const f = (100 + i * 20) / S.ftp; a.push([60, f, f]); } return a; } },
 ];
+
+// ---------- egna pass ----------
+const CUSTOM_KEY = 'nr_custom';
+const loadCustom = () => JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]');
+const saveCustom = a => localStorage.setItem(CUSTOM_KEY, JSON.stringify(a));
+const customToWk = c => {
+  const min = c.rows.reduce((a, r) => a + (+r[0] || 0), 0);
+  return { id: c.id, name: c.name, custom: true, rows: c.rows, desc: `Eget pass · ${Math.round(min)} min · ${c.rows.length} steg`, segs: () => c.rows.filter(r => +r[0] > 0).map(r => W(+r[0], (+r[1] || 50) / 100, (+(r[2] || r[1]) || 50) / 100)) };
+};
+const allWorkouts = () => [...WORKOUTS, ...loadCustom().map(customToWk)];
+
+// ---------- pulszoner ----------
+const HRZ = [0, 0.65, 0.8, 0.87, 0.93, 1.1]; // andel av maxpuls: Z1 <65 %, Z2 65–80, Z3 80–87, Z4 87–93, Z5 >93
+const HRZC = ['#9aa', '#8aa0ff', '#3ff2e0', '#ffd84f', '#ff9a3c', '#ff4f6d'];
+function hrZone(hr) { if (!hr) return 0; const f = hr / S.maxhr; for (let z = 1; z <= 5; z++) if (f < HRZ[z]) return z; return 5; }
+const zoneBpm = z => [Math.round(HRZ[z - 1] * S.maxhr), Math.round(HRZ[z] * S.maxhr)];
 
 // ---------- Bluetooth ----------
 const U = n => '0000' + n.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb';
@@ -265,12 +283,20 @@ const sim = { on: false, w: 150 };
 const ride = { on: false, paused: false, t: 0, wk: null, segs: null, segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, draft: false };
 let lastGrade = null, lastGradeT = 0, lastErgT = 0;
 
-function startRide(w) {
-  if (B.status !== 'ok' && !sim.on) { pendingWk = w; $('nobike').classList.remove('hidden'); return; }
+function startRide(w, resume) {
+  if (B.status !== 'ok' && !sim.on) { pendingWk = w; pendingResume = resume || null; $('nobike').classList.remove('hidden'); return; }
   keepAwake(); A.initAudio();
   player.mass = S.kg + 9; player.d = 0.5; player.s = 0.5; player.v = 0; world._cam = null;
-  Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, brickToast: false, beepIdx: -1 });
-  minBuf = []; lastGrade = null; placeBots(true);
+  Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, brickToast: false, beepIdx: -1, tiz: [0, 0, 0, 0, 0, 0], hrOff: 0, hrCtlT: 0 });
+  minBuf = []; lastGrade = null;
+  if (resume) {
+    const k = resume, rc = k.rec;
+    ride.rec = rc.ts.map((t, i) => ({ ts: k.ts0 + t * 1000, p: rc.p[i], c: rc.c[i], hr: rc.hr[i], d: rc.d[i], alt: rc.alt[i] }));
+    Object.assign(ride, { t: k.t, segIdx: k.segIdx, segT: k.segT, adj: k.adj, lap: k.lap, segRes: k.segRes, passes: k.passes, fuel: k.fuel, fuelMissed: k.fuelMissed, nextFuel: k.nextFuel, maxMin: k.maxMin, tiz: k.tiz || ride.tiz, hrOff: k.hrOff || 0, auroraToast: k.t > 25 * 60, brickToast: !!k.brickToast });
+    player.d = k.d; player.s = ((k.d % R.L) + R.L) % R.L;
+    log('Fortsätter avbruten åktur från ' + (k.d / 1000).toFixed(1) + ' km');
+  }
+  placeBots(true);
   ['start'].forEach(id => $(id).classList.add('hidden'));
   ['hud', 'ctrl', 'chips', 'riders', 'bottom'].forEach(id => $(id).classList.remove('hidden'));
   $('simbox').classList.toggle('hidden', !sim.on);
@@ -280,12 +306,12 @@ function startRide(w) {
   if (ride.segs) applyTarget(true);
   toast(ride.segs && ride.segs[0][3]?.txt || w.name);
 }
-let pendingWk = null;
-$('nbConn').onclick = async () => { $('nobike').classList.add('hidden'); await connectBike(false); if (B.status === 'ok' && pendingWk) startRide(pendingWk); };
-$('nbSim').onclick = () => { $('nobike').classList.add('hidden'); sim.on = true; if (pendingWk) startRide(pendingWk); };
+let pendingWk = null, pendingResume = null;
+$('nbConn').onclick = async () => { $('nobike').classList.add('hidden'); await connectBike(false); if (B.status === 'ok' && pendingWk) startRide(pendingWk, pendingResume); };
+$('nbSim').onclick = () => { $('nobike').classList.add('hidden'); sim.on = true; if (pendingWk) startRide(pendingWk, pendingResume); };
 $('nbBack').onclick = () => $('nobike').classList.add('hidden');
 
-function curTargetW() { if (!ride.segs) return 0; const s = ride.segs[ride.segIdx]; if (!s) return 0; return (s[1] + (s[2] - s[1]) * (ride.segT / s[0])) * S.ftp * ride.adj; }
+function curTargetW() { if (!ride.segs) return 0; const s = ride.segs[ride.segIdx]; if (!s) return 0; return Math.max(40, (s[1] + (s[2] - s[1]) * (ride.segT / s[0])) * S.ftp * ride.adj + (s[3]?.hrz ? ride.hrOff : 0)); }
 function applyCtrlMode() { // släpp eller ta kontroll över motståndet
   if (!B.cp) return;
   if (S.ctrl === 'off') { cpSend(0x01, [0x01]); log('Appen styr inte motståndet – du växlar själv'); }
@@ -304,6 +330,7 @@ function endRide() {
   if (S.ctrl === 'off') { }
   else if (B.cp && B.feat.power) setTargetPower(80);
   else if (B.cp && B.feat.sim) setGrade(0);
+  localStorage.removeItem(SAVE_KEY);
   const r = ride.rec; if (r.length < 10) { $('start').classList.remove('hidden'); renderList(); return; }
   const ps = r.map(x => x.p), avg = ps.reduce((a, b) => a + b, 0) / ps.length;
   let roll = [], sum = 0, q = 0, n = 0; ps.forEach((p, i) => { roll.push(p); sum += p; if (roll.length > 30) sum -= roll.shift(); if (i >= 29) { q += Math.pow(sum / 30, 4); n++; } });
@@ -323,6 +350,7 @@ function endRide() {
    <tr><td>Intensitet (IF)</td><td><b>${IF.toFixed(2)}</b></td><td>TSS</td><td><b>${tss}</b></td></tr>
    <tr><td>Energi</td><td><b>${kj} kJ</b></td><td>Omkörningar</td><td><b>${ride.passes}</b></td></tr>
    <tr><td>Energiintag</td><td><b>${ride.fuel} av ${ride.fuel + ride.fuelMissed}</b></td><td>Varv</td><td><b>${ride.lap}</b></td></tr></table>${segHtml}
+   ${ride.tiz.slice(1).some(x => x) ? '<h2>Tid i pulszoner</h2><table><tr>' + [1, 2, 3, 4, 5].map(z => `<td style="color:${HRZC[z]}">Z${z}<br><b>${fmt(ride.tiz[z])}</b></td>`).join('') + '</tr></table>' : ''}
    <p class="st">Ironman-prognos cykel: ${Math.round(imW)} W på plan väg ≈ ${imH.toFixed(1)} h för 180 km (grov uppskattning).</p>`;
   const h = JSON.parse(localStorage.getItem('nr_hist') || '[]');
   h.push({ date: new Date().toLocaleDateString('sv-SE'), name: ride.wk.name, route: R.ROUTE.name, sec: r.length, km: km.toFixed(1), avg: Math.round(avg), np: Math.round(np), tss, ftp: S.ftp });
@@ -436,6 +464,18 @@ function step(dt) {
       else if (B.feat.res) { const [mn, mx] = B.resRange; setResistance(mn + (mx - mn) * Math.max(0, Math.min(1, (g + 3) / 14))); }
     }
   }
+  // pulsstyrning: justera watten var 10:e sekund så att pulsen hamnar i zonen
+  const cs = ride.segs && ride.segs[ride.segIdx];
+  if (cs && cs[3]?.hrz && !ride.waiting) {
+    const hr = curHR(); ride.hrCtlT += dt;
+    if (hr && ride.hrCtlT > 10 && ride.segT > 90) {
+      ride.hrCtlT = 0; const [lo, hi] = zoneBpm(cs[3].hrz), loT = lo + 4, hiT = hi - 5;
+      const old = ride.hrOff;
+      if (hr > hiT) ride.hrOff -= hr > hi ? 8 : 4; else if (hr < loT) ride.hrOff += 4;
+      ride.hrOff = Math.max(-0.35 * S.ftp, Math.min(0.25 * S.ftp, ride.hrOff));
+      if (ride.hrOff !== old) applyTarget(true);
+    }
+  }
   events(prevD);
   if (ride.wk && ride.wk.dist) {
     const left = ride.wk.dist - player.d;
@@ -449,6 +489,7 @@ function step(dt) {
 function sample() {
   const hr = curHR();
   ride.rec.push({ ts: Date.now(), p: Math.round(live.p), c: Math.round(live.cad), hr: Math.round(hr) || 0, d: player.d, alt: R.elev(player.s) });
+  const z = hrZone(hr); if (z) ride.tiz[z]++;
   minBuf.push(live.p); if (minBuf.length > 60) minBuf.shift(); if (minBuf.length === 60) ride.maxMin = Math.max(ride.maxMin, minBuf.reduce((a, b) => a + b, 0) / 60);
 }
 function curHR() {
@@ -457,6 +498,79 @@ function curHR() {
   if (B.hrFromBike > 0 && bikeFresh()) return B.hrFromBike;
   return 0;
 }
+
+// ---------- autospara ----------
+const SAVE_KEY = 'nr_autosave';
+function autosave() {
+  if (!ride.on || ride.rec.length < 5) return;
+  const r = ride.rec, ts0 = r[0].ts;
+  const pack = { v: 1, at: Date.now(), route: R.ROUTE.id, wk: ride.wk.id, name: ride.wk.name, t: ride.t, segIdx: ride.segIdx, segT: ride.segT, adj: ride.adj, d: player.d, lap: ride.lap,
+    segRes: ride.segRes, passes: ride.passes, fuel: ride.fuel, fuelMissed: ride.fuelMissed, nextFuel: ride.nextFuel, maxMin: ride.maxMin, tiz: ride.tiz, hrOff: ride.hrOff, brickToast: ride.brickToast, sim: sim.on, ts0,
+    rec: { ts: r.map(x => Math.round((x.ts - ts0) / 1000)), p: r.map(x => x.p), c: r.map(x => x.c), hr: r.map(x => x.hr), d: r.map(x => Math.round(x.d * 10) / 10), alt: r.map(x => Math.round(x.alt * 10) / 10) } };
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(pack)); } catch (e) { log('Autospara misslyckades: ' + errTxt(e)); }
+}
+setInterval(autosave, 10000);
+addEventListener('pagehide', autosave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autosave(); });
+function renderResume() {
+  const el = $('resume'); el.innerHTML = '';
+  let k = null; try { k = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { }
+  if (!k || Date.now() - k.at > 24 * 3600e3) return;
+  const w = allWorkouts().find(x => x.id === k.wk);
+  if (!w) { localStorage.removeItem(SAVE_KEY); return; }
+  const rn = (R.ROUTES[k.route] || {}).name || '';
+  el.innerHTML = `<div class="wk"><b>⏯ Avbruten åktur: ${k.name}</b><small>${rn} · ${(k.d / 1000).toFixed(1)} km · ${fmt(k.t)} · sparad ${new Date(k.at).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}</small>
+    <div class="row" style="margin-top:8px"><button class="pri" id="rsGo">Fortsätt där du var</button><button id="rsEnd">Avsluta och spara</button><button id="rsDel">Släng</button></div></div>`;
+  $('rsGo').onclick = () => {
+    if (k.route !== R.ROUTE.id) { localStorage.setItem('nr_route', k.route); location.reload(); return; }
+    if (k.sim) sim.on = true; startRide(w, k);
+  };
+  $('rsEnd').onclick = () => { if (k.route !== R.ROUTE.id) { localStorage.setItem('nr_route', k.route); location.reload(); return; } sim.on = true; startRide(w, k); setTimeout(() => { endRide(); sim.on = false; }, 50); };
+  $('rsDel').onclick = () => { if (confirm('Släng den avbrutna åkturen?')) { localStorage.removeItem(SAVE_KEY); renderResume(); } };
+}
+
+// ---------- egna pass: redigerare ----------
+let edId = null, edRows = [];
+function openEditor(c) {
+  edId = c ? c.id : null; edRows = c ? c.rows.map(r => [...r]) : [[10, 45, 65], [20, 75, ''], [5, 50, '']];
+  $('edName').value = c ? c.name : 'Mitt pass'; $('edDel').classList.toggle('hidden', !c);
+  $('edInt').classList.add('hidden'); drawEditor(); $('editor').classList.remove('hidden');
+}
+function drawEditor() {
+  const box = $('edRows'); box.innerHTML = '';
+  edRows.forEach((r, i) => {
+    const d = document.createElement('div'); d.className = 'edrow';
+    d.innerHTML = `<span style="width:22px;opacity:.6">${i + 1}.</span><input type="number" step="0.25" min="0.25" value="${r[0]}"> min <input type="number" min="20" max="250" value="${r[1]}"> % <span style="opacity:.6">→</span> <input type="number" min="20" max="250" value="${r[2]}" placeholder="slut"> % <button>✕</button>`;
+    const [a, b, c] = d.querySelectorAll('input');
+    a.oninput = () => { r[0] = a.value; prev(); }; b.oninput = () => { r[1] = b.value; prev(); }; c.oninput = () => { r[2] = c.value; prev(); };
+    d.querySelector('button').onclick = () => { edRows.splice(i, 1); drawEditor(); };
+    box.appendChild(d);
+  });
+  prev();
+}
+function prev() {
+  const c = $('edPrev'), D = Math.min(2, devicePixelRatio || 1); c.width = c.clientWidth * D; c.height = c.clientHeight * D;
+  const w = customToWk({ id: 'x', name: '', rows: edRows }); const segs = w.segs();
+  if (segs.length) drawSegs(c, segs, -1); else c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  const min = segs.reduce((a, x) => a + x[0], 0) / 60;
+  let tss = 0; segs.forEach(x => { const f = (x[1] + x[2]) / 2; tss += x[0] / 3600 * f * f * 100; });
+  $('edSum').textContent = segs.length ? `${Math.round(min)} min · ca ${Math.round(tss)} TSS · snitt ca ${Math.round(segs.reduce((a, x) => a + x[0] * (x[1] + x[2]) / 2, 0) / Math.max(1, min * 60) * S.ftp)} W med FTP ${S.ftp} W` : 'Lägg till minst ett steg.';
+}
+function saveEditor() {
+  const rows = edRows.filter(r => +r[0] > 0 && +r[1] > 0).map(r => [+r[0], +r[1], r[2] === '' || r[2] == null ? '' : +r[2]]);
+  if (!rows.length) { toast('Lägg till minst ett steg'); return null; }
+  const all = loadCustom(), c = { id: edId || 'c' + Date.now(), name: ($('edName').value || 'Mitt pass').slice(0, 60), rows };
+  const i = all.findIndex(x => x.id === c.id); if (i >= 0) all[i] = c; else all.push(c);
+  saveCustom(all); $('editor').classList.add('hidden'); renderList(); toast('Passet sparat'); return c;
+}
+$('bNewWk').onclick = () => openEditor(null);
+$('edAdd').onclick = () => { edRows.push([5, 60, '']); drawEditor(); };
+$('edIntBtn').onclick = () => $('edInt').classList.toggle('hidden');
+$('iGo').onclick = () => { const n = Math.max(1, Math.min(30, +$('iN').value || 1)); for (let i = 0; i < n; i++) { edRows.push([+$('iW').value || 1, +$('iWp').value || 90, '']); if (+$('iR').value > 0 && i < n - 1) edRows.push([+$('iR').value, +$('iRp').value || 55, '']); } $('edInt').classList.add('hidden'); drawEditor(); };
+$('edSave').onclick = saveEditor;
+$('edStart').onclick = () => { const c = saveEditor(); if (c) startRide(customToWk(c)); };
+$('edDel').onclick = () => { if (!confirm('Ta bort passet?')) return; saveCustom(loadCustom().filter(x => x.id !== edId)); $('editor').classList.add('hidden'); renderList(); };
+$('edCancel').onclick = () => $('editor').classList.add('hidden');
 
 // ---------- TCX ----------
 function buildTCX() {
@@ -501,7 +615,8 @@ function chip(dot, txt, state, label) { $(dot).className = 'dot ' + state; $(txt
 function hud() {
   const P = live.p, hr = curHR();
   $('pw').textContent = Math.round(P); $('cad').textContent = Math.round(live.cad); $('hr').textContent = hr ? Math.round(hr) : '–';
-  $('hrs').textContent = H.dev && H.status === 'ok' ? 'pulsband' : B.hrFromBike && hr ? 'från cykeln' : '';
+  const hz = hrZone(hr); $('hr').style.color = hz ? HRZC[hz] : '';
+  $('hrs').textContent = hz ? `Z${hz}` + (H.dev && H.status === 'ok' ? ' · band' : B.hrFromBike ? ' · cykel' : '') : '';
   $('spd').textContent = (player.v * 3.6).toFixed(1);
   $('spds').textContent = ride.draft ? '🌀 i rygg −32 % luft' : S.spdsrc === 'bike' ? 'cykelns' : B.speed && !sim.on ? `cykeln: ${B.speed.toFixed(1)}` : '';
   $('dist').textContent = (player.d / 1000).toFixed(2); $('lap').textContent = R.zoneAt(player.s).name;
@@ -510,7 +625,8 @@ function hud() {
   const gap = wrapD(ghost.s - player.s); $('ghost').textContent = `IM-tempo ${gap > 0 ? '+' : ''}${Math.round(gap)} m`;
   if (ride.segs) {
     const tw = curTargetW(), s = ride.segs[ride.segIdx];
-    $('target').textContent = `Mål ${Math.round(tw)} W${B.feat.power && B.cp && S.ctrl !== 'off' ? ' · ERG' : ''}`;
+    if (s && s[3]?.hrz) { const [lo, hi] = zoneBpm(s[3].hrz); $('target').textContent = `Puls Z${s[3].hrz} ${lo}–${hi} · ${Math.round(tw)} W${hr ? '' : ' (inget pulsband)'}`; }
+    else $('target').textContent = `Mål ${Math.round(tw)} W${B.feat.power && B.cp && S.ctrl !== 'off' ? ' · ERG' : ''}`;
     $('pw').style.color = Math.abs(P - tw) < tw * 0.08 ? '#7dff6a' : P < tw ? '#ffd84f' : '#ff7a7a';
     const ct = s && s[3] && s[3].cad; $('cad').style.color = ct ? (live.cad >= ct[0] && live.cad <= ct[1] + 3 ? '#7dff6a' : '#ffd84f') : ''; $('cadt').textContent = ct ? `mål ${ct[0]}–${ct[1]}` : (s && s[3]?.txt || '');
     $('intv').textContent = s ? `${ride.segIdx + 1}/${ride.segs.length} · ${fmt(s[0] - ride.segT)} kvar` : '';
@@ -613,11 +729,13 @@ function renderForm() {
   $('formtxt').innerHTML = `<span style="color:#4fa8ff">■ Kondition (CTL) ${C[N].toFixed(0)}</span> · <span style="color:#ff4fd8">■ Trötthet (ATL) ${Aa[N].toFixed(0)}</span> · <span style="color:${tsb >= 0 ? '#7dff6a' : '#ff8a8a'}">■ Form (TSB) ${tsb.toFixed(0)}</span> · <span style="color:#ffd84f">FTP ${S.ftp} W</span><br>Senaste 90 dagarna, bara cykelpass i appen. Form över 0 = utvilad, under −20 = tungt belastad.`;
 }
 function renderList() {
-  renderToday(); renderStrava(); setTimeout(renderForm, 50);
+  renderResume(); renderToday(); renderStrava(); setTimeout(renderForm, 50);
   const g = $('wklist'); g.innerHTML = '';
-  WORKOUTS.forEach(w => {
+  allWorkouts().forEach(w => {
     const d = document.createElement('div'); d.className = 'wk';
-    d.innerHTML = `<b>${w.name}</b><small>${w.desc}</small><canvas></canvas>`; d.onclick = () => startRide(w); g.appendChild(d);
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    d.innerHTML = `${w.custom ? '<button class="edit">✏️ Ändra</button>' : ''}<b>${esc(w.name)}</b><small>${w.desc}</small><canvas></canvas>`; d.onclick = () => startRide(w); g.appendChild(d);
+    if (w.custom) d.querySelector('.edit').onclick = e => { e.stopPropagation(); openEditor(loadCustom().find(x => x.id === w.id)); };
     const c = d.querySelector('canvas'); requestAnimationFrame(() => { c.width = c.clientWidth * 2; c.height = c.clientHeight * 2; if (w.free) drawProfile(c); else drawSegs(c, w.segs(), -1); });
   });
   const h = JSON.parse(localStorage.getItem('nr_hist') || '[]');

@@ -55,6 +55,11 @@ input[type=number]{width:84px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
 .wk{border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;cursor:pointer;background:#0a1028}
 .wk:hover{border-color:var(--cy)}
+.edrow{display:flex;gap:6px;align-items:center;margin:4px 0;font-size:14px}
+.edrow input{width:70px;font:inherit;background:#050a20;color:#fff;border:1px solid #334;border-radius:8px;padding:6px}
+.edrow button{padding:5px 10px}
+.wk .edit{float:right;padding:2px 8px;font-size:13px}
+#resume .wk{border-color:var(--yl);margin-bottom:10px}
 #today .wk{border-color:var(--cy);margin-bottom:10px;background:linear-gradient(90deg,rgba(63,242,224,.12),rgba(192,60,255,.1))}
 #strava input{font:inherit;background:#050a20;color:#fff;border:1px solid #334;border-radius:8px;padding:7px;width:min(100%,260px)} .wk b{display:block;margin-bottom:4px} .wk small{opacity:.75} .wk canvas{width:100%;height:34px;margin-top:6px}
 table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
@@ -164,13 +169,16 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
    <label>Motstånd <select id="ctrl"><option value="all">Följ backarna (lugnt) + ERG i passen</option><option value="erg">ERG bara i passen</option><option value="off">Du växlar själv</option></select></label>
    <label>Grafik <select id="quality"><option value="high">Hög</option><option value="low">Snabb</option></select></label>
    <label>Energi <input type="number" id="carbs" min="30" max="130"> g kolhydrater/h</label>
+   <label>Maxpuls <input type="number" id="maxhr" min="140" max="220"> slag/min</label>
   </div>
   <div class="row" style="margin-top:8px">
    <label>Bana <select id="route"></select></label> <span class="st" id="routeDesc"></span>
   </div>
 
   <h2>3. Välj åktur</h2>
+  <div id="resume"></div>
   <div id="today"></div>
+  <div class="row" style="margin-bottom:10px"><button id="bNewWk">＋ Bygg eget pass</button></div>
   <div class="grid" id="wklist"></div>
 
   <h2>Strava</h2>
@@ -182,6 +190,28 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
   <canvas id="formc" style="width:100%;height:170px;display:block"></canvas>
   <div id="formtxt" class="st"></div>
   <div id="dbg"></div>
+ </div>
+</div>
+
+<!-- EGET PASS -->
+<div class="overlay hidden" id="editor">
+ <div class="card" style="max-width:640px">
+  <h2 style="margin-top:0">Eget pass</h2>
+  <div class="row"><label>Namn <input id="edName" style="font:inherit;background:#050a20;color:#fff;border:1px solid #334;border-radius:8px;padding:7px;width:min(60vw,320px)"></label></div>
+  <p class="st">Varje steg: minuter och % av din FTP. Fyll i ett slut-% om watten ska öka eller minska under steget (t.ex. uppvärmning 45 → 70 %).</p>
+  <div id="edRows"></div>
+  <div class="row" style="margin:8px 0"><button id="edAdd">＋ Steg</button><button id="edIntBtn">＋ Intervaller</button></div>
+  <div id="edInt" class="row hidden st" style="background:#0a1028;padding:10px;border-radius:10px">
+   <label><input type="number" id="iN" value="4" min="1" max="30"> ×</label>
+   <label><input type="number" id="iW" value="8" min="0.25" step="0.25"> min på</label>
+   <label><input type="number" id="iWp" value="95" min="30" max="200"> %</label>
+   <label>vila <input type="number" id="iR" value="3" min="0" step="0.25"> min på</label>
+   <label><input type="number" id="iRp" value="55" min="30" max="120"> %</label>
+   <button class="pri" id="iGo">Lägg till</button>
+  </div>
+  <canvas id="edPrev" style="width:100%;height:60px;display:block;margin:8px 0"></canvas>
+  <p class="st" id="edSum"></p>
+  <div class="row"><button class="pri" id="edSave">Spara</button><button id="edStart">Spara och kör</button><button id="edDel" class="hidden">Ta bort</button><button id="edCancel">Avbryt</button></div>
  </div>
 </div>
 
