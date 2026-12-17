@@ -1,13 +1,13 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js?v=202612170000'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js?v=202612170000';
-import { World, makeRider, nameTag, THREE } from './world.js?v=202612170000';
-import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612170000';
-import { PLAN } from './plan.js?v=202612170000';
-import * as Strava from './strava.js?v=202612170000';
-import * as A from './audio.js?v=202612170000';
-import * as Sync from './sync.js?v=202612170000';
-import * as Bikes from './bikes.js?v=202612170000';
+import * as Prof from './profile.js?v=202612170001'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612170001';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612170001';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612170001';
+import { PLAN } from './plan.js?v=202612170001';
+import * as Strava from './strava.js?v=202612170001';
+import * as A from './audio.js?v=202612170001';
+import * as Sync from './sync.js?v=202612170001';
+import * as Bikes from './bikes.js?v=202612170001';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -311,9 +311,10 @@ let lastGrade = null, lastGradeT = 0, lastErgT = 0;
 let troSnap = null, pbSnap = null, lastHistKey = null, lastStats = null;
 function startRide(w, resume) {
   if (B.status !== 'ok' && !sim.on) { pendingWk = w; pendingResume = resume || null; $('nobike').classList.remove('hidden'); return; }
-  keepAwake(); A.initAudio(); if (!resume) setTimeout(() => A.chime(), 300);
+  keepAwake(); A.initAudio();
   player.mass = S.kg + 9 + BIKE.kg; player.d = 0.5; player.s = 0.5; player.v = 0; world._cam = null;
   Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, brickToast: false, beepIdx: -1, tiz: [0, 0, 0, 0, 0, 0], hrOff: 0, hrCtlT: 0 });
+  ride.cd = resume ? 0 : 3; if (!resume) { $('cd').classList.add('hidden'); }
   minBuf = []; lastGrade = null; pbSnap = { pb: JSON.stringify(PB), pbt: JSON.stringify(PBT) };
   if (resume) {
     const k = resume, rc = k.rec;
@@ -459,6 +460,13 @@ function events(prevD) {
 // ---------- simuleringssteg ----------
 let minBuf = [], sampleAcc = 0, ergAcc = 0;
 function bikeFresh() { return B.status === 'ok' && now() - B.last < 3000; }
+// Nedräkning 3-2-1-KÖR innan alla får rulla iväg
+function countdown(dt) {
+  const before = Math.ceil(ride.cd); ride.cd -= dt; const n = Math.ceil(ride.cd);
+  const el = $('cd');
+  if (ride.cd <= 0) { el.textContent = 'KÖR!'; el.className = 'go'; A.beep(1318, 0.5, 0.55); A.say('Go', { pitch: 0.9, rate: 1 }); setTimeout(() => el.classList.add('hidden'), 900); return; }
+  if (n !== before || el.classList.contains('hidden')) { el.textContent = n; el.className = 'n'; void el.offsetWidth; el.className = 'n pop'; A.beep(660, 0.25, 0.5); }
+}
 function step(dt) {
   // indata
   if (sim.on) {
@@ -865,8 +873,11 @@ function loop() {
   const t = now(), dt = Math.min(0.1, (t - last) / 1000); last = t; T += dt;
   if (ride.on) {
     const run = !ride.paused && !ride.waiting;
+    if (ride.cd > 0) { countdown(dt); }
+    else {
     if (!ride.paused) step(dt);
     if (run) { ride.t += dt; acc += dt; if (acc >= 1) { acc -= 1; sample(); } }
+    }
   } else { // förhandsvisning på startsidan
     live.p = 0; player.d += 9 * dt; player.s = player.d % R.L; player.v = 9;
     for (const b of BOTS) { if (b.vBase) { b.v = b.vBase / 3.6; b.d += b.v * dt; b.s = ((b.d % R.L) + R.L) % R.L; } else stepRider(b, b.wkg * b.mass, dt, b.cda || 0.33); }
