@@ -28,10 +28,14 @@ function unlock() {
 let voice = null;
 function pickVoice() { const vs = speechSynthesis.getVoices(); voice = vs.find(v => /^en-US/.test(v.lang) && /male|daniel|fred|alex|aaron|guy/i.test(v.name)) || vs.find(v => /^en/.test(v.lang)) || null; }
 if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+const langVoice = l => { const vs = speechSynthesis.getVoices(), p = l.slice(0, 2); return vs.find(v => v.lang.replace('_', '-').startsWith(l)) || vs.find(v => v.lang.startsWith(p)) || (p === 'nb' || p === 'no' ? vs.find(v => /^(nb|no|nn)/.test(v.lang)) || vs.find(v => v.lang.startsWith('sv')) : null); };
+// opt: lang ('en' standard, 'sv-SE', 'nb-NO'), pitch, rate, queue (vänta på föregående i stället för att avbryta)
 export function say(text, opt = {}) {
   if (!on || !window.speechSynthesis) return;
-  const u = new SpeechSynthesisUtterance(text + '!'); if (voice) u.voice = voice; u.lang = voice ? voice.lang : 'en-US';
-  u.pitch = opt.pitch ?? 0.45; u.rate = opt.rate ?? 0.85; u.volume = 1; speechSynthesis.cancel(); speechSynthesis.speak(u);
+  const u = new SpeechSynthesisUtterance(text);
+  const v = opt.lang ? langVoice(opt.lang) : voice; if (v) u.voice = v; u.lang = v ? v.lang : (opt.lang || 'en-US');
+  u.pitch = opt.pitch ?? 0.45; u.rate = opt.rate ?? 0.85; u.volume = 1;
+  if (!opt.queue) speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
 let an = null;
 export function level() { if (!ctx) return 0; if (!an) { an = ctx.createAnalyser(); an.fftSize = 2048; master.connect(an); } const d = new Float32Array(an.fftSize); an.getFloatTimeDomainData(d); let q = 0; for (const x of d) q += x * x; return Math.sqrt(q / d.length); }

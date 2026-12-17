@@ -1,13 +1,13 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js?v=202612170001'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js?v=202612170001';
-import { World, makeRider, nameTag, THREE } from './world.js?v=202612170001';
-import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612170001';
-import { PLAN } from './plan.js?v=202612170001';
-import * as Strava from './strava.js?v=202612170001';
-import * as A from './audio.js?v=202612170001';
-import * as Sync from './sync.js?v=202612170001';
-import * as Bikes from './bikes.js?v=202612170001';
+import * as Prof from './profile.js?v=202612170003'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612170003';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612170003';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612170003';
+import { PLAN } from './plan.js?v=202612170003';
+import * as Strava from './strava.js?v=202612170003';
+import * as A from './audio.js?v=202612170003';
+import * as Sync from './sync.js?v=202612170003';
+import * as Bikes from './bikes.js?v=202612170003';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -265,17 +265,17 @@ function setBike(id) {
 // Cyklisterna: förebilder och finurliga gubbar. pass = när du kör om dem, by = när de kör om dig.
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const BOTS = [
-  { name: 'David Goggins', tag: '💀 Goggins', shout: 'Stay hard', wkg: 3.5, col: 0x222222, pass: ['Du körde om David Goggins! Han ser glad ut, nu har han någon att jaga.', 'Goggins blir omkörd. Han skriver upp det i sin dagbok.'], by: ['David Goggins drar förbi. Han har inte ens börjat bli trött.', 'Goggins körde om dig. Hans blick säger: ett varv till.'] },
-  { name: 'Andreas Almgren', tag: '🏃 Almgren', kind: 'run', vBase: 22, k: 0.05, col: 0xffd84f, pass: ['Du körde om Andreas Almgren! Fast han springer, så det är inte helt rättvist.', 'Almgren blir omkörd. Han spurtar nog ikapp på nästa varv.'], by: ['Andreas Almgren springer om dig! Till fots. I 22 km/h.', 'Almgren springer förbi med lätta steg. Han har inte ens en cykel.', 'Almgren sprang om dig. Det säger en del om farten idag.'] },
-  { name: 'Johannes Høsflot Klæbo', tag: '⛷️ Klæbo', kind: 'ski', vBase: 27, k: 0.035, col: 0xd32f2f, acc: 0x0d47a1, pass: ['Du körde om Johannes Høsflot Klæbo! Han glömde nog valla rullskidorna.', 'Klæbo blir omkörd. Han sparar sig till spurten.'], by: ['Johannes Høsflot Klæbo stakar förbi på rullskidor!', 'Klæbo springer uppför på skidorna och drar ifrån.', 'Klæbo körde om dig. Ingen spurtar som han.'] },
-  { name: 'Kristian Blummenfelt', tag: '🇳🇴 Blummenfelt', wkg: 4.36, cda: 0.25, bike: 'tt', col: 0xd32f2f, pass: ['Du körde om Kristian Blummenfelt?! Han måste ha punkterat.', 'Blummenfelt blir omkörd. Han höjer watten direkt.'], by: ['Kristian Blummenfelt dundrar förbi i 44 km/h på sin tempocykel.', 'Blummenfelt susar förbi i full Ironman-utrustning. Försök hänga på!', 'Det blåser till. Blummenfelt körde om dig i över 40 km/h.'] },
-  { name: 'Arnold Schwarzenegger', tag: '💪 Arnold', passShout: "I'll be back", voice: { pitch: 0.6, rate: 0.75 }, wkg: 2.9, mass: 112, muscle: true, cigar: true, col: 0x2e7d32, pass: ['Du körde om Arnold Schwarzenegger! Musklerna väger mer än cykeln.', 'Arnold blir omkörd och tuggar irriterat på cigarren.'], by: ['Arnold Schwarzenegger trampar förbi med cigarren i munnen. Varenda muskel jobbar.', 'Arnold körde om dig. Vaderna är större än ditt huvud.'] },
-  { name: 'Mjölksyre-Monstret', tag: '👹 Mjölksyran', wkg: 3.2, giant: 1.35, col: 0xb71c1c, pass: ['Du körde om Mjölksyre-Monstret! Benen bränner men du vann.', 'Mjölksyre-Monstret blir omkört och vrålar av ilska.'], by: ['Mjölksyre-Monstret kommer ikapp. Känner du hur det bränner i låren?', 'Mjölksyre-Monstret körde om dig. Det är dags att ta tillbaka kontrollen!'] },
-  { name: 'Älg-Åke', tag: '🫎 Älg-Åke', wkg: 2.3, col: 0x8d6e63, pass: ['Du körde om Älg-Åke. Han har cyklat sedan 1974 och tänker inte sluta.', 'Älg-Åke blir omkörd och tutar med sin gamla ringklocka.'], by: ['Älg-Åke drar förbi på sin 30 år gamla stålcykel. Pinsamt!'] },
-  { name: 'Tant Turbo', tag: '👵 Tant Turbo', wkg: 2.7, col: 0xff4fd8, pass: ['Du körde om Tant Turbo! Hon ropar att hon bara värmer upp.'], by: ['Tant Turbo, 78 år, körde om dig. Med en korg full av bullar.', 'Tant Turbo susar förbi. "Lite mer fart, gubben!"'] },
-  { name: 'Kaffe-Kjell', tag: '☕ Kaffe-Kjell', wkg: 2.0, col: 0x6d4c41, pass: ['Du körde om Kaffe-Kjell. Han stannar ändå snart för en fika.', 'Kaffe-Kjell blir omkörd och spiller lite kaffe.'], by: ['Kaffe-Kjell körde om dig. Han har druckit sin fjärde kopp.'] },
-  { name: 'Robot-Rolf', tag: '🤖 Robot-Rolf', wkg: 3.0, col: 0x9aa4b2, acc: 0x3ff2e0, pass: ['Du körde om Robot-Rolf! Han piper förvirrat och startar om sig själv.', 'Robot-Rolf blir omkörd. FEL 404: farten hittades inte.'], by: ['Robot-Rolf rullar förbi med exakt samma watt som alltid. Bip bop.', 'Robot-Rolf körde om dig. Han behöver varken mat eller vila.'] },
-  { name: 'Pannkaks-Pelle', tag: '🥞 Pannkaks-Pelle', wkg: 2.5, col: 0xff9a3c, pass: ['Du körde om Pannkaks-Pelle. Han lovar att komma ikapp efter nästa pannkaka.'], by: ['Pannkaks-Pelle körde om dig. Kolhydratladdning fungerar tydligen!'] },
+  { name: 'David Goggins', passVoice: { t: "Who's gonna carry the boats?", pitch: 0.45, rate: 0.85 }, tag: '💀 Goggins', shout: 'Stay hard', wkg: 3.5, col: 0x222222, pass: ['Du körde om David Goggins! Han ser glad ut, nu har han någon att jaga.', 'Goggins blir omkörd. Han skriver upp det i sin dagbok.'], by: ['David Goggins drar förbi. Han har inte ens börjat bli trött.', 'Goggins körde om dig. Hans blick säger: ett varv till.'] },
+  { name: 'Andreas Almgren', byVoice: { t: 'Hej då!', lang: 'sv-SE', pitch: 1.1, rate: 1.1 }, passVoice: { t: 'Snyggt kört!', lang: 'sv-SE', pitch: 1.1, rate: 1.05 }, tag: '🏃 Almgren', kind: 'run', vBase: 22, k: 0.05, col: 0xffd84f, pass: ['Du körde om Andreas Almgren! Fast han springer, så det är inte helt rättvist.', 'Almgren blir omkörd. Han spurtar nog ikapp på nästa varv.'], by: ['Andreas Almgren springer om dig! Till fots. I 22 km/h.', 'Almgren springer förbi med lätta steg. Han har inte ens en cykel.', 'Almgren sprang om dig. Det säger en del om farten idag.'] },
+  { name: 'Johannes Høsflot Klæbo', byVoice: { t: 'Ha det bra!', lang: 'nb-NO', pitch: 1.1, rate: 1.05 }, passVoice: { t: 'Imponerende!', lang: 'nb-NO', pitch: 1.1, rate: 1 }, tag: '⛷️ Klæbo', kind: 'ski', vBase: 27, k: 0.035, col: 0xd32f2f, acc: 0x0d47a1, pass: ['Du körde om Johannes Høsflot Klæbo! Han glömde nog valla rullskidorna.', 'Klæbo blir omkörd. Han sparar sig till spurten.'], by: ['Johannes Høsflot Klæbo stakar förbi på rullskidor!', 'Klæbo springer uppför på skidorna och drar ifrån.', 'Klæbo körde om dig. Ingen spurtar som han.'] },
+  { name: 'Kristian Blummenfelt', byVoice: { t: 'Heia heia!', lang: 'nb-NO', pitch: 0.8, rate: 1.05 }, passVoice: { t: 'Wow, strong!', pitch: 0.8, rate: 0.95 }, tag: '🇳🇴 Blummenfelt', wkg: 4.36, cda: 0.25, bike: 'tt', col: 0xd32f2f, pass: ['Du körde om Kristian Blummenfelt?! Han måste ha punkterat.', 'Blummenfelt blir omkörd. Han höjer watten direkt.'], by: ['Kristian Blummenfelt dundrar förbi i 44 km/h på sin tempocykel.', 'Blummenfelt susar förbi i full Ironman-utrustning. Försök hänga på!', 'Det blåser till. Blummenfelt körde om dig i över 40 km/h.'] },
+  { name: 'Arnold Schwarzenegger', byVoice: { t: 'Come on! Pump it up!', pitch: 0.6, rate: 0.8 }, tag: '💪 Arnold', passShout: "I'll be back", voice: { pitch: 0.6, rate: 0.75 }, wkg: 2.9, mass: 112, muscle: true, cigar: true, col: 0x2e7d32, pass: ['Du körde om Arnold Schwarzenegger! Musklerna väger mer än cykeln.', 'Arnold blir omkörd och tuggar irriterat på cigarren.'], by: ['Arnold Schwarzenegger trampar förbi med cigarren i munnen. Varenda muskel jobbar.', 'Arnold körde om dig. Vaderna är större än ditt huvud.'] },
+  { name: 'Mjölksyre-Monstret', byVoice: { t: 'Bränner det i låren?', lang: 'sv-SE', pitch: 0.1, rate: 0.7 }, passVoice: { t: 'Neeeej!', lang: 'sv-SE', pitch: 0.1, rate: 0.6 }, tag: '👹 Mjölksyran', wkg: 3.2, giant: 1.35, col: 0xb71c1c, pass: ['Du körde om Mjölksyre-Monstret! Benen bränner men du vann.', 'Mjölksyre-Monstret blir omkört och vrålar av ilska.'], by: ['Mjölksyre-Monstret kommer ikapp. Känner du hur det bränner i låren?', 'Mjölksyre-Monstret körde om dig. Det är dags att ta tillbaka kontrollen!'] },
+  { name: 'Älg-Åke', byVoice: { t: 'Pling pling! Släpp förbi gubben!', lang: 'sv-SE', pitch: 0.7, rate: 0.9 }, passVoice: { t: 'Ojsan, där for du!', lang: 'sv-SE', pitch: 0.7, rate: 0.9 }, tag: '🫎 Älg-Åke', wkg: 2.3, col: 0x8d6e63, pass: ['Du körde om Älg-Åke. Han har cyklat sedan 1974 och tänker inte sluta.', 'Älg-Åke blir omkörd och tutar med sin gamla ringklocka.'], by: ['Älg-Åke drar förbi på sin 30 år gamla stålcykel. Pinsamt!'] },
+  { name: 'Tant Turbo', byVoice: { t: 'Lite mer fart, gubben!', lang: 'sv-SE', pitch: 1.6, rate: 1.15 }, passVoice: { t: 'Fusk! Du har motor!', lang: 'sv-SE', pitch: 1.6, rate: 1.15 }, tag: '👵 Tant Turbo', wkg: 2.7, col: 0xff4fd8, pass: ['Du körde om Tant Turbo! Hon ropar att hon bara värmer upp.'], by: ['Tant Turbo, 78 år, körde om dig. Med en korg full av bullar.', 'Tant Turbo susar förbi. "Lite mer fart, gubben!"'] },
+  { name: 'Kaffe-Kjell', byVoice: { t: 'Fika sen?', lang: 'sv-SE', pitch: 0.9, rate: 0.95 }, passVoice: { t: 'Nej! Jag spillde kaffet!', lang: 'sv-SE', pitch: 0.9, rate: 1 }, tag: '☕ Kaffe-Kjell', wkg: 2.0, col: 0x6d4c41, pass: ['Du körde om Kaffe-Kjell. Han stannar ändå snart för en fika.', 'Kaffe-Kjell blir omkörd och spiller lite kaffe.'], by: ['Kaffe-Kjell körde om dig. Han har druckit sin fjärde kopp.'] },
+  { name: 'Robot-Rolf', byVoice: { t: 'Bip bop. Omkörning slutförd.', lang: 'sv-SE', pitch: 1.8, rate: 1.2 }, passVoice: { t: 'Fel. Fel. Fel.', lang: 'sv-SE', pitch: 1.8, rate: 1.1 }, tag: '🤖 Robot-Rolf', wkg: 3.0, col: 0x9aa4b2, acc: 0x3ff2e0, pass: ['Du körde om Robot-Rolf! Han piper förvirrat och startar om sig själv.', 'Robot-Rolf blir omkörd. FEL 404: farten hittades inte.'], by: ['Robot-Rolf rullar förbi med exakt samma watt som alltid. Bip bop.', 'Robot-Rolf körde om dig. Han behöver varken mat eller vila.'] },
+  { name: 'Pannkaks-Pelle', byVoice: { t: 'Pannkakskraft!', lang: 'sv-SE', pitch: 1.2, rate: 1.05 }, passVoice: { t: 'Vänta på mig!', lang: 'sv-SE', pitch: 1.2, rate: 1.05 }, tag: '🥞 Pannkaks-Pelle', wkg: 2.5, col: 0xff9a3c, pass: ['Du körde om Pannkaks-Pelle. Han lovar att komma ikapp efter nästa pannkaka.'], by: ['Pannkaks-Pelle körde om dig. Kolhydratladdning fungerar tydligen!'] },
 ].map((b, i) => {
   const o = makeRider(b.col, b.acc || (b.bike === 'tt' ? 0xd32f2f : i % 2 ? 0x222222 : 0xffffff), b.bike === 'tt' ? 0x101418 : b.giant ? 0x111111 : [0x8b0000, 0x0d47a1, 0x1b5e20, 0x212121][i % 4], b.kind || b.bike || 'road', { muscle: b.muscle || b.giant, cigar: b.cigar, skin: b.giant ? 0x9c2b2b : undefined, horns: b.giant });
   if (b.giant) o.scale.setScalar(b.giant);
@@ -442,7 +442,7 @@ function events(prevD) {
     const key = ev.kind + ev.s;
     if (!ride.evDone.has(key) && crossed(prevD, d, ev.s - 70)) {
       ride.evDone.add(key); toast(({ moose: '🫎 ', crowd: '📣 ', cows: '🐄 ', lighthouse: '🗼 ', sea: '⛵ ' })[ev.kind] + ev.name);
-      if (ev.kind === 'crowd') { A.cheer(7); setTimeout(() => A.cheer(6), 6500); }
+      if (ev.kind === 'crowd') { A.cheer(7); setTimeout(() => A.cheer(6), 6500); crowdShout(); }
     }
   }
   const z = R.zoneAt(player.s); if (ride.zone !== z.name) { if (ride.zone) toast('Välkommen till ' + z.name); ride.zone = z.name; }
@@ -451,8 +451,8 @@ function events(prevD) {
   for (const b of BOTS) {
     const rel = Math.sign(wrapD(b.s - player.s));
     if (ride.t < 25) { b.rel = rel; continue; } // inga omkörningsrop i startklungan
-    if (b.rel > 0 && rel < 0 && Math.abs(wrapD(b.s - player.s)) < 30) { ride.passes++; if (b.passShout) { toast('💪 "' + b.passShout + '" ' + pick(b.pass)); A.whoosh(); setTimeout(() => A.say(b.passShout, b.voice), 500); } else { toast('💪 ' + pick(b.pass)); A.whoosh(); } }
-    if (b.rel < 0 && rel > 0 && Math.abs(wrapD(b.s - player.s)) < 30) { if (b.shout) { toast('💀 ' + b.shout.toUpperCase() + '! ' + pick(b.by)); A.say(b.shout); } else toast(pick(b.by) + ' Häng på rulle!'); }
+    if (b.rel > 0 && rel < 0 && Math.abs(wrapD(b.s - player.s)) < 30) { ride.passes++; if (b.passShout) { toast('💪 "' + b.passShout + '" ' + pick(b.pass)); setTimeout(() => A.say(b.passShout, b.voice), 500); } else { toast('💪 ' + pick(b.pass)); if (b.passVoice) setTimeout(() => A.say(b.passVoice.t, b.passVoice), 400); } A.whoosh(); A.cheer(2.2); }
+    if (b.rel < 0 && rel > 0 && Math.abs(wrapD(b.s - player.s)) < 30) { A.whoosh(); if (b.shout) { toast('💀 ' + b.shout.toUpperCase() + '! ' + pick(b.by)); A.say(b.shout); } else { toast(pick(b.by) + ' Häng på rulle!'); if (b.byVoice) A.say(b.byVoice.t, b.byVoice); } }
     b.rel = rel;
   }
 }
@@ -466,6 +466,11 @@ function countdown(dt) {
   const el = $('cd');
   if (ride.cd <= 0) { el.textContent = 'KÖR!'; el.className = 'go'; A.beep(1318, 0.5, 0.55); A.say('Go', { pitch: 0.9, rate: 1 }); setTimeout(() => el.classList.add('hidden'), 900); return; }
   if (n !== before || el.classList.contains('hidden')) { el.textContent = n; el.className = 'n'; void el.offsetWidth; el.className = 'n pop'; A.beep(660, 0.25, 0.5); }
+}
+// Publiken hejar med röst
+function crowdShout() {
+  const n = player.name, L = [`Heja ${n}!`, `Kör ${n}, kör!`, 'Heja heja heja!', `Snyggt ${n}!`, 'Ge allt nu!', 'Bra jobbat!'];
+  [0, 1600, 3300, 5200].forEach((ms, i) => setTimeout(() => { if (ride.on) A.say(pick(L), { lang: 'sv-SE', pitch: 0.8 + Math.random() * 0.9, rate: 1 + Math.random() * 0.25, queue: true }); }, ms + i * 100));
 }
 function step(dt) {
   // indata
