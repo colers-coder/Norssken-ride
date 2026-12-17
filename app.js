@@ -1,13 +1,13 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js?v=202612170005'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js?v=202612170005';
-import { World, makeRider, nameTag, THREE } from './world.js?v=202612170005';
-import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612170005';
-import { PLAN } from './plan.js?v=202612170005';
-import * as Strava from './strava.js?v=202612170005';
-import * as A from './audio.js?v=202612170005';
-import * as Sync from './sync.js?v=202612170005';
-import * as Bikes from './bikes.js?v=202612170005';
+import * as Prof from './profile.js?v=202612170018'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612170018';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612170018';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612170018';
+import { PLAN } from './plan.js?v=202612170018';
+import * as Strava from './strava.js?v=202612170018';
+import * as A from './audio.js?v=202612170018';
+import * as Sync from './sync.js?v=202612170018';
+import * as Bikes from './bikes.js?v=202612170018';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
