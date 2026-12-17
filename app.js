@@ -1,13 +1,13 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js';
-import { World, makeRider, nameTag, THREE } from './world.js';
-import { NOSLEEP_MP4 } from './nosleep-media.js';
-import { PLAN } from './plan.js';
-import * as Strava from './strava.js';
-import * as A from './audio.js';
-import * as Sync from './sync.js';
-import * as Bikes from './bikes.js';
+import * as Prof from './profile.js?v=202612170000'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612170000';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612170000';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612170000';
+import { PLAN } from './plan.js?v=202612170000';
+import * as Strava from './strava.js?v=202612170000';
+import * as A from './audio.js?v=202612170000';
+import * as Sync from './sync.js?v=202612170000';
+import * as Bikes from './bikes.js?v=202612170000';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
