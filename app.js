@@ -1,13 +1,13 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js?v=202612170003'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js?v=202612170003';
-import { World, makeRider, nameTag, THREE } from './world.js?v=202612170003';
-import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612170003';
-import { PLAN } from './plan.js?v=202612170003';
-import * as Strava from './strava.js?v=202612170003';
-import * as A from './audio.js?v=202612170003';
-import * as Sync from './sync.js?v=202612170003';
-import * as Bikes from './bikes.js?v=202612170003';
+import * as Prof from './profile.js?v=202612170005'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612170005';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612170005';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612170005';
+import { PLAN } from './plan.js?v=202612170005';
+import * as Strava from './strava.js?v=202612170005';
+import * as A from './audio.js?v=202612170005';
+import * as Sync from './sync.js?v=202612170005';
+import * as Bikes from './bikes.js?v=202612170005';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -241,9 +241,9 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const G = 9.81, CRR = 0.004, RHO = 1.2;
 function resist(v, g, mass, cda) { const th = Math.atan(g / 100); return mass * G * (CRR * Math.cos(th) + Math.sin(th)) + 0.5 * RHO * cda * v * v; }
 function speedForPower(P, g, mass, cda = 0.32) { let lo = 0, hi = 30; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (resist(m, g, mass, cda) * m > P) hi = m; else lo = m; } return lo; }
-function stepRider(r, P, dt, cda) {
+function stepRider(r, P, dt, cda, maxAcc = Infinity) {
   const g = R.grade(r.s); const F = resist(Math.max(r.v, 0.5), g, r.mass, cda);
-  r.v = Math.max(0, r.v + (P / Math.max(r.v, 1) - F) / r.mass * dt);
+  r.v = Math.max(0, r.v + Math.min(maxAcc * dt, (P / Math.max(r.v, 1) - F) / r.mass * dt));
   if (P < 1 && r.v < 0.3) r.v = 0;
   r.d += r.v * dt; r.s = ((r.d % R.L) + R.L) % R.L;
 }
@@ -496,10 +496,11 @@ function step(dt) {
   // bottar och skugga
   for (const b of BOTS) {
     const g = R.grade(b.s);
-    if (b.vBase) { const tgt = b.vBase / 3.6 * Math.max(0.35, 1 - b.k * Math.max(g, 0)) * (1 + Math.min(0.25, Math.max(-g, 0) * 0.04)) * (1 + 0.04 * Math.sin(ride.t / 23 + b.ph)); b.v += (tgt - b.v) * Math.min(1, dt * 0.6); b.d += b.v * dt; b.s = ((b.d % R.L) + R.L) % R.L; continue; }
-    let bp = b.wkg * b.mass * (1 + 0.08 * Math.sin(ride.t / 37 + b.ph) + 0.04 * Math.sin(ride.t / 9 + b.ph * 3));
+    const ramp = Math.min(1, 0.3 + ride.t / 75); // mjuk start: klungan rullar igång tillsammans
+    if (b.vBase) { const tgt = ramp * b.vBase / 3.6 * Math.max(0.35, 1 - b.k * Math.max(g, 0)) * (1 + Math.min(0.25, Math.max(-g, 0) * 0.04)) * (1 + 0.04 * Math.sin(ride.t / 23 + b.ph)); b.v += Math.max(-1.5 * dt, Math.min(0.5 * dt, (tgt - b.v) * Math.min(1, dt * 0.6))); b.d += b.v * dt; b.s = ((b.d % R.L) + R.L) % R.L; continue; }
+    let bp = ramp * b.wkg * b.mass * (1 + 0.08 * Math.sin(ride.t / 37 + b.ph) + 0.04 * Math.sin(ride.t / 9 + b.ph * 3));
     if (g > 3) bp *= 1.12; if (g < -2.5) bp *= 0.35;
-    stepRider(b, bp, dt, b.cda || 0.33);
+    stepRider(b, bp, dt, b.cda || 0.33, 0.6);
   }
   stepRider(ghost, S.ftp * S.impct / 100, dt, 0.32);
   // pass

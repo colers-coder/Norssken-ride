@@ -1,6 +1,6 @@
 // 3D-världen: terräng, väg, sjöar, skog, byar, djur, publik, valv och himmel med norrsken.
 import * as THREE from './vendor/three.module.min.js';
-import * as R from './route.js?v=202612170003';
+import * as R from './route.js?v=202612170005';
 
 const { smooth } = R;
 const V = () => new THREE.Vector3();
