@@ -293,10 +293,12 @@ export function sidewalks(world) {
     const lift = (p, h) => v3(p.x, p.y + h, p.z), out = v3(a1.x - a0.x, 0, a1.z - a0.z).normalize();
     const v0 = s / 2, v1 = (s + R.STEP) / 2;
     gb.quad(lift(a0, 0.16), lift(a1, 0.16), lift(b1, 0.16), lift(b0, 0.16), top, up, [[0, v0], [1.7, v0], [1.7, v1], [0, v1]]);
-    gb.quad(lift(a0, 0.03), lift(a0, 0.16), lift(b0, 0.16), lift(b0, 0.03), curb, out.clone().negate());
-    gb.quad(lift(a1, -0.6), lift(a1, 0.16), lift(b1, 0.16), lift(b1, -0.6), curb, out);
+    const cu = [[v0, 0.01], [v0, 0.08], [v1, 0.08], [v1, 0.01]]; // kantsten: egna uv så att materialet inte blir en enda färgprick
+    gb.quad(lift(a0, 0.03), lift(a0, 0.16), lift(b0, 0.16), lift(b0, 0.03), curb, out.clone().negate(), cu);
+    gb.quad(lift(a1, -0.6), lift(a1, 0.16), lift(b1, 0.16), lift(b1, -0.6), curb, out, cu);
   }
-  const mat = H.HQ ? new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 0.9 }) : new THREE.MeshLambertMaterial({ map: tex, vertexColors: true });
+  // i läget Hög: riktiga betongplattor (uv 1 ≈ 2 m)
+  const mat = H.HQ ? H.MT.uvMat(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 0.9 }), H.MT.L.paving, new THREE.Vector2(2.06, 2), { fadeMap: 1 }) : new THREE.MeshLambertMaterial({ map: tex, vertexColors: true });
   const m = new THREE.Mesh(gb.build(), mat); m.receiveShadow = true; m.userData.keepMat = true; world.scene.add(m);
 }
 
@@ -397,6 +399,7 @@ export function city(world) {
   // material och nattbelysning
   const mk = (map, emi, std) => H.HQ ? new THREE.MeshStandardMaterial({ map, emissiveMap: emi, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, ...std }) : new THREE.MeshLambertMaterial({ map, emissiveMap: emi, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true });
   const mH = mk(TX.hotel, TX.hotelE, { roughness: 0.82 }), mT = mk(TX.tower, TX.towerE, { roughness: 0.16, metalness: 0.6, envMapIntensity: 1.3 });
+  if (H.HQ) H.MT.uvMat(mH, H.MT.L.stucco, new THREE.Vector2(T_H[0], T_H[1]), { far: 260 }); // riktig puts på hotellen (uv × T_H = meter)
   const mN = new THREE.MeshBasicMaterial({ vertexColors: true }), mS = new THREE.MeshBasicMaterial({ map: SA.tex, transparent: true, depthWrite: false }), mR = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (const [gb, mat, shadow] of [[gH, mH, true], [gT, mT, true], [gN, mN, false], [gS, mS, false], [gB, H.lambertVC, true], [gR, mR, false]]) {
     if (gb.empty) continue; const m = new THREE.Mesh(gb.build(), mat); m.castShadow = shadow && H.HQ; m.receiveShadow = shadow; m.userData.keepMat = mat !== H.lambertVC; sc.add(m);

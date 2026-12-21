@@ -6,9 +6,10 @@ import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from './vendor/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 import { FXAAShader } from './vendor/jsm/shaders/FXAAShader.js';
-import * as R from './route.js?v=202612211318';
-import * as D from './desert.js?v=202612211318';
-import * as BD from './body.js?v=202612211318';
+import * as R from './route.js?v=202612211338';
+import * as D from './desert.js?v=202612211338';
+import * as BD from './body.js?v=202612211338';
+import * as MT from './mats.js?v=202612211338';
 
 const { smooth } = R;
 const V = () => new THREE.Vector3();
@@ -75,13 +76,15 @@ function colorize(geo, hex) {
   for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
   geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo;
 }
-function merge(list) { // [geometry, color, matrix?]
-  const parts = list.map(([g, col, m]) => { let x = g.index ? g.toNonIndexed() : g.clone(); if (m) x.applyMatrix4(m); x.deleteAttribute('uv'); colorize(x, col); return x; });
+function merge(list) { // [geometry, color, matrix?, materiallager?]
+  const det = list.some(e => e[3] != null); // något lager: alla delar får detalj-uv (lager -1 = inget)
+  const parts = list.map(([g, col, m, lay]) => { let x = g.index ? g.toNonIndexed() : g.clone(); x.deleteAttribute('uv'); if (det) MT.boxUV(x, lay == null ? -1 : lay); if (m) x.applyMatrix4(m); colorize(x, col); return x; });
   let n = 0; parts.forEach(p => n += p.attributes.position.count);
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3); let o = 0;
-  for (const p of parts) { const c = p.attributes.position.count; pos.set(p.attributes.position.array, o * 3); nor.set(p.attributes.normal.array, o * 3); col.set(p.attributes.color.array, o * 3); o += c; }
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), duv = det ? new Float32Array(n * 2) : null, dl = det ? new Float32Array(n) : null; let o = 0;
+  for (const p of parts) { const c = p.attributes.position.count; pos.set(p.attributes.position.array, o * 3); nor.set(p.attributes.normal.array, o * 3); col.set(p.attributes.color.array, o * 3); if (det) { duv.set(p.attributes.duv.array, o * 2); dl.set(p.attributes.dlay.array, o); } o += c; }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (det) { g.setAttribute('duv', new THREE.BufferAttribute(duv, 2)); g.setAttribute('dlay', new THREE.BufferAttribute(dl, 1)); }
   return g;
 }
 const M4 = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) =>
@@ -151,7 +154,7 @@ function textTexture(lines, { w = 512, h = 128, bg = '#111', fg = '#fff', font =
   const L = [].concat(lines); L.forEach((t, i) => x.fillText(t, w / 2, h / 2 + (i - (L.length - 1) / 2) * (h / (L.length + 0.4))));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
-D.init({ THREE, R, merge, M4, lambertVC, canvasTex, normalTex, textTexture, jitter, tfbm, tnoise, hash2, fbm, terrainHeight, ZW, get HQ() { return HQ; } });
+D.init({ THREE, R, MT, merge, M4, lambertVC, canvasTex, normalTex, textTexture, jitter, tfbm, tnoise, hash2, fbm, terrainHeight, ZW, get HQ() { return HQ; } });
 
 // ---------- cyklist ----------
 const SKIN = 0xe0ac84;
@@ -500,6 +503,7 @@ export class World {
       const bs = this.bloom.setSize.bind(this.bloom); this.bloomScale = 1;
       this.bloom.setSize = (w, h) => bs(Math.max(32, Math.round(w * this.bloomScale)), Math.max(32, Math.round(h * this.bloomScale)));
       this.gpu = gpuName(r); this.setTier(startTier(this.gpu));
+      MT.load(r); this.detMat = MT.objectMat(); // riktiga material laddas medan världen byggs
     }
     this.anim = []; // per-frame callbacks
     this.events = []; // {s, radius, kind, name}
@@ -522,7 +526,7 @@ export class World {
     const NX = this.quality === 'high' ? (OK ? 470 : 420) : 300, NZ = Math.round(NX * (z1 - z0) / (x1 - x0));
     FLAT = Math.max(14, (x1 - x0) / NX * 0.75);
     const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, NX, NZ); geo.rotateX(-Math.PI / 2); geo.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
-    const p = geo.attributes.position, n = p.count, col = new Float32Array(n * 3), dist = new Float32Array(n);
+    const p = geo.attributes.position, n = p.count, col = new Float32Array(n * 3), dist = new Float32Array(n), sp = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       const x = p.getX(i), z = p.getZ(i); const nr = R.nearest(x, z, 4);
       dist[i] = nr.d; p.setY(i, terrainHeight(x, z, nr));
@@ -546,7 +550,15 @@ export class World {
         if (y < R.WATER + 4) c.lerp(beach, smooth(R.WATER + 4, R.WATER + 1.5, y));
         if (y < R.WATER - 0.3) c.lerp(seabed, smooth(R.WATER - 0.3, R.WATER - 5, y));
         if (dist[i] < 9) c.lerp(sandRoad, 0.6);
-        col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; continue;
+        col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+        { // materialvikter: sand, gräs, sten, plattor
+          let wg = smooth(620, 300, dl), wp = 0;
+          if (cw > 0.01 && !sideSea && dist[i] > 9 && y > R.WATER + 2) { const k = cw * smooth(650, 300, dist[i]); if (fbm(x * 0.02, z * 0.02, 2) > 0) wg = Math.max(wg, k); else wp = k; }
+          if ((sideSea && cw > 0.3) || y < R.WATER + 4) { wg *= 0.2; wp *= 0.2; }
+          const wr = smooth(0.35, 0.65, slope), k = 1 - wr; wg *= k; wp *= k;
+          sp.set([Math.max(0, k - wg - wp), wg, wr, wp], i * 4);
+        }
+        continue;
       }
       c.copy(grass).lerp(grass2, 0.5 + nz * 0.5);
       const nr = R.nearest(x, z, 4); const zone = nr.i >= 0 ? R.zoneAt(nr.i * R.STEP).kind : 'forest';
@@ -557,7 +569,14 @@ export class World {
       c.lerp(snow, smooth(175, 215, y + nz * 25) * (1 - smooth(0.45, 0.7, slope) * 0.6));
       if (dist[i] < 9) c.lerp(gravel, 0.7);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      { // materialvikter: gräs, skogsmark, sten, snö (sand vid sjöar och grus vid vägen får ingen detalj)
+        let wf = (zone === 'forest' || zone === 'lake') ? smooth(12, 45, dist[i]) * 0.85 : 0;
+        const wr = smooth(0.3, 0.6, slope), wn = smooth(175, 215, y + nz * 25) * (1 - smooth(0.45, 0.7, slope) * 0.6);
+        let rest = (1 - wr) * (1 - wn) * (1 - smooth(R.WATER + 2.5, R.WATER + 0.5, y)) * smooth(7, 10, dist[i]);
+        sp.set([rest * (1 - wf), rest * wf, wr * (1 - wn), wn], i * 4);
+      }
     }
+    geo.setAttribute('dsp', new THREE.BufferAttribute(sp, 4));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     let tm;
     if (HQ) {
@@ -577,6 +596,7 @@ export class World {
       map.repeat.copy(rep); nmap.repeat.copy(rep);
       tm = new THREE.MeshStandardMaterial({ vertexColors: true, map, normalMap: nmap, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.95 });
       tm.userData.keep = true;
+      MT.terrainMat(tm, OK ? [MT.L.sand, MT.L.grass, MT.L.rock, MT.L.paving] : [MT.L.grass, MT.L.forest, MT.L.rock, MT.L.snow]);
     } else tm = new THREE.MeshLambertMaterial({ vertexColors: true });
     const m = new THREE.Mesh(geo, tm); m.userData.keepMat = true;
     m.receiveShadow = true; this.scene.add(m); this.terrain = m;
@@ -587,7 +607,7 @@ export class World {
     const tex = canvasTex(W, Hh, (x, w, h) => {
       x.fillStyle = '#4a4b4f'; x.fillRect(0, 0, w, h);
       const img = x.getImageData(0, 0, w, h);
-      for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) { const i = (y * w + xx) * 4, n = tfbm(xx / 40, y / 40, Math.round(w / 40), 3), grain = hash2(xx, y); const k = 0.78 + n * 0.32 + (grain - 0.5) * 0.28; img.data[i] *= k; img.data[i + 1] *= k; img.data[i + 2] *= k * 1.03; }
+      for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) { const i = (y * w + xx) * 4, n = tfbm(xx / 40, y / 40, Math.round(w / 40), 3), grain = hash2(xx, y); const k = 0.78 + n * 0.32 + (grain - 0.5) * (HQ ? 0.06 : 0.28); /* i läget Hög kommer kornet från riktig asfalt */ img.data[i] *= k; img.data[i + 1] *= k; img.data[i + 2] *= k * 1.03; }
       // slitna hjulspår
       for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) { const u = xx / w, k = 1 - 0.13 * (Math.exp(-((u - 0.3) ** 2) / 0.003) + Math.exp(-((u - 0.7) ** 2) / 0.003)); const i = (y * w + xx) * 4; img.data[i] *= k; img.data[i + 1] *= k; img.data[i + 2] *= k; }
       x.putImageData(img, 0, 0);
@@ -615,8 +635,9 @@ export class World {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals();
       return g;
     };
-    const road = new THREE.Mesh(mk(3.3, 0.08), HQ ? new THREE.MeshStandardMaterial({ map: tex, normalMap: roadNormal, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.88 }) : new THREE.MeshLambertMaterial({ map: tex })); road.receiveShadow = true;
-    const shoulder = new THREE.Mesh(mk(4.7, 0.04), HQ ? new THREE.MeshStandardMaterial({ map: gravel, roughness: 1 }) : new THREE.MeshLambertMaterial({ map: gravel })); shoulder.receiveShadow = true;
+    // vägens uv: tvärs 0–1 över 6,6 m, längs 1 per 18 m. Asfaltfotot är 2 × 2 m.
+    const road = new THREE.Mesh(mk(3.3, 0.08), HQ ? MT.roadMat(new THREE.MeshStandardMaterial({ map: tex, normalMap: roadNormal, normalScale: new THREE.Vector2(0.15, 0.15), roughness: 0.88 }), new THREE.Vector2(3.3, 9)) : new THREE.MeshLambertMaterial({ map: tex })); road.receiveShadow = true;
+    const shoulder = new THREE.Mesh(mk(4.7, 0.04), HQ ? MT.uvMat(new THREE.MeshStandardMaterial({ map: gravel, roughness: 1 }), MT.L.gravel, new THREE.Vector2(9.4, 18), { fadeMap: 0.5 }) : new THREE.MeshLambertMaterial({ map: gravel })); shoulder.receiveShadow = true;
     this.scene.add(shoulder, road);
     if (OK) D.sidewalks(this);
     // km-stolpar
@@ -808,17 +829,56 @@ export class World {
 
   buildVillages() {
     if (OK) { D.oasisAndDesert(this); D.city(this); return; }
-    const house = (wall, w = 6, d = 8, h = 3) => merge([
-      [new THREE.BoxGeometry(w, h, d), wall, M4(0, h / 2, 0)],
-      [new THREE.CylinderGeometry(0.01, w * 0.62, 2.2, 4, 1), 0x2d2f33, M4(0, h + 1.1, 0, 0, Math.PI / 4, 0, 1, 1, d / w * 1.0)],
-      [new THREE.BoxGeometry(0.25, h, 0.25), 0xffffff, M4(w / 2, h / 2, d / 2)], [new THREE.BoxGeometry(0.25, h, 0.25), 0xffffff, M4(-w / 2, h / 2, d / 2)],
-      [new THREE.BoxGeometry(0.25, h, 0.25), 0xffffff, M4(w / 2, h / 2, -d / 2)], [new THREE.BoxGeometry(0.25, h, 0.25), 0xffffff, M4(-w / 2, h / 2, -d / 2)],
-      [new THREE.BoxGeometry(0.1, 1.1, 1.0), 0xf4f1e6, M4(w / 2 + 0.03, 1.7, -1.8)], [new THREE.BoxGeometry(0.1, 1.1, 1.0), 0xf4f1e6, M4(w / 2 + 0.03, 1.7, 1.8)],
-      [new THREE.BoxGeometry(0.1, 2.0, 1.0), 0x5a3b26, M4(w / 2 + 0.03, 1.0, 0)],
-      [new THREE.BoxGeometry(0.6, 1.4, 0.6), 0x8b3a2b, M4(-w * 0.2, h + 1.6, d * 0.2)],
-    ]);
-    const houses = [house(0x9b2a1f), house(0xb8341f), house(0xe9d9a8), house(0xd9dde2), house(0x9b2a1f, 7, 10, 3.5)];
-    const barn = house(0x8e2418, 10, 16, 5);
+    // Hus i trä med stående panel, vita knutar, sadeltak med takfot, fönster med spröjs, dörr, trappsteg och skorsten.
+    // Lagren (MT.L) ger riktiga material i läget Hög: träpanel, takpannor, puts, betong och tegel.
+    const LW = MT.L, WHITE = 0xf1eee6, GLASS = 0x1c2730;
+    const box = (sx, sy, sz, col, x, y, z, lay, M = null, rx = 0, ry = 0, rz = 0) => {
+      const m = M4(x, y, z, rx, ry, rz); return [new THREE.BoxGeometry(sx, sy, sz), col, M ? M.clone().multiply(m) : m, lay];
+    };
+    const house = (wall, w = 6, d = 8, h = 3, roof = 0x34363b, door = 0x2f4a3a, barn = false) => {
+      const P = [], base = 0.35, ov = 0.45, pit = barn ? 0.62 : 0.68, tp = Math.tan(pit), yr = base + h + (w / 2) * tp, rt = 0.16;
+      P.push(box(w + 0.16, 0.65, d + 0.16, 0x8d8b85, 0, 0.025, 0, LW.concrete)); // grund
+      P.push(box(w, h, d, wall, 0, base + h / 2, 0, LW.wood)); // väggar
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.push(box(0.17, h + 0.02, 0.17, WHITE, sx * w / 2, base + h / 2, sz * d / 2, LW.wood)); // knutar
+      P.push(box(w + 0.06, 0.2, d + 0.06, WHITE, 0, base + h - 0.1, 0, LW.wood)); // list under takfoten
+      // gavelspetsar
+      const tri = new THREE.Shape(); tri.moveTo(-w / 2, 0); tri.lineTo(w / 2, 0); tri.lineTo(0, (w / 2) * tp); tri.closePath();
+      for (const sz of [-1, 1]) P.push([new THREE.ShapeGeometry(tri), wall, M4(0, base + h, sz * d / 2, 0, sz > 0 ? 0 : Math.PI, 0), LW.wood]);
+      // takfall med utstick, nock och vindskivor
+      const sl = (w / 2 + ov) / Math.cos(pit), cx = (w / 2 + ov) / 2, cy = yr - cx * tp;
+      for (const sx of [-1, 1]) {
+        P.push(box(sl, rt, d + 2 * ov, roof, sx * (cx + Math.sin(pit) * rt / 2), cy + Math.cos(pit) * rt / 2, 0, LW.roof, null, 0, 0, -sx * pit));
+        for (const sz of [-1, 1]) P.push(box(sl, 0.24, 0.06, WHITE, sx * (cx - Math.sin(pit) * 0.04), cy - Math.cos(pit) * 0.04, sz * (d / 2 + ov - 0.03), LW.wood, null, 0, 0, -sx * pit));
+        P.push(box(0.06, 0.2, d + 2 * ov, WHITE, sx * (w / 2 + ov - 0.01), yr - (w / 2 + ov) * tp - 0.02, 0, LW.wood)); // takfotsbräda
+      }
+      P.push(box(0.34, 0.14, d + 2 * ov + 0.04, roof, 0, yr + rt * 0.9, 0, LW.roof)); // nock
+      // fönster: karm, glas, spröjs och fönsterbleck; x pekar utåt
+      const win = (M, ww = 1.0, wh = 1.2) => {
+        P.push(box(0.1, wh + 0.18, ww + 0.18, WHITE, 0.02, 0, 0, LW.wood, M));
+        P.push(box(0.04, wh, ww, GLASS, 0.06, 0, 0, LW.glass, M));
+        P.push(box(0.06, wh, 0.07, WHITE, 0.09, 0, 0, LW.wood, M)); P.push(box(0.06, 0.07, ww, WHITE, 0.09, wh * 0.12, 0, LW.wood, M));
+        P.push(box(0.2, 0.05, ww + 0.26, WHITE, 0.1, -wh / 2 - 0.1, 0, LW.wood, M));
+      };
+      const at = (x, y, z, ry) => M4(x, y, z, 0, ry, 0), wy = base + (barn ? 2.6 : 1.45);
+      const zs = barn ? [-d * 0.33, d * 0.33] : d > 9 ? [-d * 0.33, -d * 0.12, d * 0.33] : [-d * 0.28, d * 0.28];
+      for (const z of zs) { win(at(w / 2, wy, z, 0)); win(at(-w / 2, wy, z, Math.PI)); }
+      if (!barn && d > 9) win(at(-w / 2, wy, d * 0.12, Math.PI));
+      for (const sz of [-1, 1]) { win(at(0, wy, sz * d / 2, -sz * Math.PI / 2)); if (!barn) win(at(0, base + h + 0.75, sz * d / 2, -sz * Math.PI / 2), 0.6, 0.6); }
+      // dörr med foder och trappsteg
+      const dw = barn ? 3.2 : 1.0, dh = barn ? 3.2 : 2.05, dz = barn ? 0 : (d > 9 ? d * 0.12 : 0);
+      P.push(box(0.08, dh + 0.12, dw + 0.2, WHITE, w / 2 + 0.02, base + dh / 2, dz, LW.wood));
+      P.push(box(0.08, dh, dw, door, w / 2 + 0.05, base + dh / 2, dz, LW.wood));
+      if (barn) for (const s of [-1, 1]) P.push(box(0.05, 0.14, Math.hypot(dw, dh) * 0.95, WHITE, w / 2 + 0.1, base + dh / 2, dz, LW.wood, null, s * Math.atan2(dh, dw), 0, 0));
+      else { P.push(box(0.9, 0.32, 1.5, 0x9a978f, w / 2 + 0.45, 0.19, dz, LW.concrete)); P.push(box(0.05, 0.05, 0.12, 0xc9a640, w / 2 + 0.1, base + 1.0, dz + 0.36, null)); }
+      if (!barn) { // skorsten i tegel med plåtkrage
+        const chx = -w * 0.22, chy = yr - Math.abs(chx) * tp;
+        P.push(box(0.56, 1.5, 0.56, 0x8b3a2b, chx, chy + 0.45, d * 0.18, LW.brick));
+        P.push(box(0.7, 0.1, 0.7, 0x55575c, chx, chy + 1.23, d * 0.18, LW.concrete));
+      }
+      return merge(P);
+    };
+    const houses = [house(0x8e2a1e), house(0xa7321f, 6, 8, 3, 0x2b2c30, 0xf1eee6), house(0xe6d49c, 6, 8, 3, 0x7f3526), house(0xd9dde2, 6.5, 9, 3, 0x2f3135, 0x2a3f5f), house(0x8e2a1e, 7, 10, 3.4, 0x34363b, 0x6b2a20)];
+    const barn = house(0x8a2418, 10, 16, 5, 0x2a2b2e, 0x7a2016, true);
     const rnd = R.rng(404), mx = new THREE.Matrix4(), list = houses.map(() => []), barns = [];
     const place = (s, side, off, arr) => {
       const p = R.pos(s, side * off), nr = R.nearest(p.x, p.z, 4); if (nr.d < 11) return;
@@ -835,18 +895,21 @@ export class World {
         else if ((z === 'lake' || z === 'farm') && rnd() < 0.04) place(s, side, 25 + rnd() * 80, list[Math.floor(rnd() * 2)]);
       }
     }
-    const inst = (geo, arr) => { if (!arr.length) return; const m = new THREE.InstancedMesh(geo, lambertVC, arr.length); arr.forEach((a, i) => m.setMatrixAt(i, a)); m.castShadow = this.quality === 'high'; m.receiveShadow = true; this.scene.add(m); };
+    const inst = (geo, arr) => { if (!arr.length) return; const m = new THREE.InstancedMesh(geo, this.detMat || lambertVC, arr.length); m.userData.keepMat = true; arr.forEach((a, i) => m.setMatrixAt(i, a)); m.castShadow = this.quality === 'high'; m.receiveShadow = true; this.scene.add(m); };
     houses.forEach((g, i) => inst(g, list[i])); inst(barn, barns);
     // kyrka vid spurtmålet
     const seg = R.SEGMENTS[0], cs = seg.b + 25, cp = R.pos(cs, 28), [tx, tz] = R.tangent(cs);
     const church = new THREE.Mesh(merge([
-      [new THREE.BoxGeometry(9, 7, 20), 0xf3f0e8, M4(0, 3.5, 0)],
-      [new THREE.CylinderGeometry(0.01, 7.2, 4, 4, 1), 0x3b3e44, M4(0, 9, 0, 0, Math.PI / 4, 0, 1, 1, 2.0)],
-      [new THREE.BoxGeometry(5, 15, 5), 0xf3f0e8, M4(0, 7.5, 11)],
-      [new THREE.ConeGeometry(3.8, 9, 4), 0x3b3e44, M4(0, 19.5, 11, 0, Math.PI / 4, 0)],
+      [new THREE.BoxGeometry(9.3, 0.8, 20.3), 0x8d8b85, M4(0, 0.1, 0), LW.concrete],
+      [new THREE.BoxGeometry(9, 7, 20), 0xf3f0e8, M4(0, 3.5, 0), LW.stucco],
+      [new THREE.CylinderGeometry(0.01, 7.2, 4, 4, 1), 0x3b3e44, M4(0, 9, 0, 0, Math.PI / 4, 0, 1, 1, 2.0), LW.roof],
+      [new THREE.BoxGeometry(5, 15, 5), 0xf3f0e8, M4(0, 7.5, 11), LW.stucco],
+      [new THREE.ConeGeometry(3.8, 9, 4), 0x3b3e44, M4(0, 19.5, 11, 0, Math.PI / 4, 0), LW.roof],
       [new THREE.CylinderGeometry(0.06, 0.06, 2.5, 4), 0xd4af37, M4(0, 25, 11)],
       [new THREE.CircleGeometry(1, 16), 0x222222, M4(0, 12, 13.55)],
-    ]), lambertVC);
+      ...[-6, -2, 2, 6].flatMap(z => [-1, 1].flatMap(sx => [[new THREE.BoxGeometry(0.12, 2.6, 1.2), 0xf8f6f0, M4(sx * 4.53, 3.6, z), LW.wood], [new THREE.BoxGeometry(0.06, 2.3, 0.95), GLASS, M4(sx * 4.57, 3.6, z), LW.glass]])),
+      [new THREE.BoxGeometry(0.1, 2.6, 1.6), 0x5a3b26, M4(0, 1.3, 13.53, 0, Math.PI / 2, 0), LW.wood],
+    ]), this.detMat || lambertVC); church.userData.keepMat = true;
     church.position.set(cp.x, terrainHeight(cp.x, cp.z) - 0.3, cp.z); church.rotation.y = Math.atan2(tx, tz) + Math.PI / 2; church.castShadow = true; this.scene.add(church);
     // staket i odlingslandskapet
     const post = [], rail = [];
