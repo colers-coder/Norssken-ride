@@ -78,9 +78,9 @@ function bridge(world) {
   }
   const m = new THREE.Mesh(H.merge(parts), world.detMat); m.castShadow = H.HQ; m.receiveShadow = true; world.scene.add(m);
   // lampor längs kablarna (tänds på natten)
-  const lm = new THREE.MeshBasicMaterial({ color: 0xfff0c8 }), lg = new THREE.SphereGeometry(0.55, 8, 6), li = new THREE.InstancedMesh(lg, lm, lights.length);
+  const lm = new THREE.MeshBasicMaterial({ color: 0xfff0c8 }), lg = new THREE.SphereGeometry(0.85, 8, 6), li = new THREE.InstancedMesh(lg, lm, lights.length);
   lights.forEach((p, i) => li.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y + 0.5, p.z))); li.userData.keepMat = true; world.scene.add(li);
-  world.night.push(ph => lm.color.set(0x8a8070).lerp(new THREE.Color(0xfff0c8).multiplyScalar(2.4), ph));
+  world.night.push(ph => lm.color.set(0x8a8070).lerp(new THREE.Color(0xfff0c8).multiplyScalar(3.5), ph));
   world.events.push({ s: s0 - 420, kind: 'bridge', name: `Kanjonbron! ${Math.round((R.elev(s0) - R.WATER) / 10) * 10} meter ner till floden` });
 }
 

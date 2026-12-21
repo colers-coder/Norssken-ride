@@ -149,15 +149,17 @@ export function uvMat(mat, layer, rep, { fadeMap = 0, far = 200 } = {}) {
 
 // Vägen: riktig asfalt i 1024 px. Linjer, lagningar och hjulspår kommer från appens egen textur.
 export function roadMat(mat, rep) {
-  mat.userData.U = { uRep: { value: rep } };
+  mat.userData.U = { uRep: { value: rep }, uWet: { value: 0 } }; // uWet: våt asfalt på natten (0–1)
   return patch(mat, 'nr-det-road', sh => {
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + HEAD + 'uniform sampler2D uAsC; uniform sampler2D uAsN; uniform vec3 uAsMean; uniform vec2 uRep;')
+      .replace('#include <common>', '#include <common>\n' + HEAD + 'uniform sampler2D uAsC; uniform sampler2D uAsN; uniform vec3 uAsMean; uniform vec2 uRep; uniform float uWet;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 aUv = vMapUv * uRep; vec4 aN = vec4(0.5, 0.5, 0.8, 1.0);
         if (uDetOn > 0.5) { diffuseColor.rgb *= pow(texture(uAsC, aUv).rgb / uAsMean, vec3(1.35)); aN = texture(uAsN, aUv); }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        if (uDetOn > 0.5) roughnessFactor = 0.35 + aN.b * 0.65;`)
+        if (uDetOn > 0.5) roughnessFactor = 0.35 + aN.b * 0.65;
+        // våt väg: mörkare och blank (pölar där asfalten är slätast)
+        if (uWet > 0.0) { float pud = smoothstep(0.45, 0.75, aN.b); roughnessFactor = mix(roughnessFactor, mix(0.22, 0.06, pud), uWet); diffuseColor.rgb *= mix(1.0, 0.55, uWet); }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         mat3 aTB = detTBN(-vViewPosition, normal, aUv);
         if (uDetOn > 0.5) { vec2 xy = (aN.rg * 2.0 - 1.0) * uDetNS * 1.4; normal = normalize(aTB * vec3(xy, sqrt(max(0.001, 1.0 - dot(xy, xy))))); }`);

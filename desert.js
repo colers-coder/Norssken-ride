@@ -410,6 +410,11 @@ export function city(world) {
   world.anim.push(t => { const ph = world.phase || 0; mR.color.setScalar((0.35 + ph * 3) * (Math.sin(t * 2.6) > 0.55 ? 1 : 0.2)); });
   boulevard(world, r);
   beach(world, r);
+  boardwalk(world);
+  outdoorGym(world);
+  monorail(world);
+  cafes(world);
+  if (R.ROUTE.night) stringLights(world);
 }
 
 function boulevard(world, r) {
@@ -417,7 +422,8 @@ function boulevard(world, r) {
   // palmallé
   const pa = [], pb = [];
   for (const side of [-1, 1]) for (let s = 0; s < R.L; s += 17) {
-    if (!inCity(s)) continue; const p = R.pos(s + r() * 2, side * (11 + r() * 0.8)), y = H.terrainHeight(p.x, p.z); if (y < R.WATER + 0.5) continue;
+    if (!inCity(s)) continue; const prom = side < 0 && seaLeft(s) && onPromenade(s); // träpromenaden: palmerna står utanför den
+    const p = R.pos(s + r() * 2, side * ((prom ? 13.4 : 11) + r() * 0.8)), y = H.terrainHeight(p.x, p.z); if (y < R.WATER + 0.5) continue;
     (r() < 0.6 ? pa : pb).push([p.x, y - 0.1, p.z, r()]);
   }
   world.instanced(P.tall, P.mat, pa, p => 0.85 + p[3] * 0.3, { tint: palmTint });
@@ -443,7 +449,17 @@ function boulevard(world, r) {
     if (zoneK(s) !== 'city' && !(zoneK(s) === 'beach' && side > 0)) continue; if (r() > 0.2) continue;
     lists[Math.floor(r() * cols.length)].push(frame(s, side * 3.85, side, R.elev(s) + 0.04));
   }
-  cols.forEach((c, i) => lists[i].length && sc.add(instM(carGeo(c), H.lambertVC, lists[i])));
+  cols.forEach((c, i) => lists[i].length && sc.add(instM(i % 2 ? sportsCarGeo(c) : carGeo(c), H.lambertVC, lists[i])));
+}
+// Låg, kilformad sportbil (påhittad form) längs lokal x
+function sportsCarGeo(col) {
+  const gb = new GB(), c = C(col), dark = C(0x15171b), glass = C(0x1f2d3a), chrome = C(0xc9ced4), red = C(0xff2a2a);
+  gb.add(boxAt(0, 0.22, 0, 4.4, 0.42, 1.9), c).add(boxAt(1.55, 0.3, 0, 1.4, 0.3, 1.86, 0, 0, -0.12), c).add(boxAt(-1.7, 0.6, 0, 1.0, 0.16, 1.88), c);
+  gb.add(boxAt(-0.2, 0.62, 0, 1.9, 0.42, 1.6), glass).add(boxAt(0.95, 0.6, 0, 0.9, 0.05, 1.5, 0, 0, 0.5), glass);
+  gb.add(boxAt(-2.15, 0.95, 0, 0.35, 0.06, 1.8), c).add(boxAt(-2.15, 0.7, -0.6, 0.12, 0.26, 0.08), dark).add(boxAt(-2.15, 0.7, 0.6, 0.12, 0.26, 0.08), dark); // vinge bak
+  for (const z of [-0.65, 0.65]) gb.add(boxAt(2.18, 0.42, z, 0.06, 0.08, 0.42), 0xfff6d8).add(boxAt(-2.22, 0.45, z, 0.05, 0.08, 0.5), red);
+  for (const x of [-1.4, 1.35]) for (const z of [-0.86, 0.86]) { gb.add(new THREE.CylinderGeometry(0.33, 0.33, 0.26, 14), dark, H.M4(x, 0.33, z, Math.PI / 2)); gb.add(new THREE.CylinderGeometry(0.21, 0.21, 0.28, 10), chrome, H.M4(x, 0.33, z, Math.PI / 2)); }
+  return gb.build();
 }
 function carGeo(col) { // klassisk cabriolet längs lokal x
   const gb = new GB(), c = C(col), chrome = C(0xd9dde2), dark = C(0x1a1c20), seat = C(0xc9a77c), glass = C(0x9cc0d4);
@@ -455,12 +471,15 @@ function carGeo(col) { // klassisk cabriolet längs lokal x
   for (const x of [-1.45, 1.4]) for (const z of [-0.82, 0.82]) { gb.add(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14), dark, H.M4(x, 0.34, z, Math.PI / 2)); gb.add(new THREE.CylinderGeometry(0.2, 0.2, 0.26, 10), chrome, H.M4(x, 0.34, z, Math.PI / 2)); }
   return gb.build();
 }
+function umbrellaGeo(c) {
+  const g = new GB(), a = C(c), w = C(0xfafafa), n = 10; g.add(new THREE.CylinderGeometry(0.03, 0.03, 2.5, 5), 0xcccccc, H.M4(0, 1.25, 0));
+  for (let k = 0; k < n; k++) { const t0 = k / n * 6.283, t1 = (k + 1) / n * 6.283; g.tri(v3(0, 2.55, 0), v3(Math.cos(t1) * 1.4, 2.05, Math.sin(t1) * 1.4), v3(Math.cos(t0) * 1.4, 2.05, Math.sin(t0) * 1.4), k % 2 ? w : a); }
+  return g.build();
+}
 function shoreOff(s) { for (let o = 14; o < 440; o += 4) { const p = R.pos(s, -o); if (H.terrainHeight(p.x, p.z) < R.WATER + 0.15) return o; } return 0; }
 function beach(world, r) {
   const sc = world.scene, um = [[], [], [], []], towels = [], gb = new GB(), umC = [0xff5a7a, 0x3fd2c7, 0xffd23f, 0x6f8bff];
-  const umbrella = c => { const g = new GB(), a = C(c), w = C(0xfafafa), n = 10; g.add(new THREE.CylinderGeometry(0.03, 0.03, 2.5, 5), 0xcccccc, H.M4(0, 1.25, 0));
-    for (let k = 0; k < n; k++) { const t0 = k / n * 6.283, t1 = (k + 1) / n * 6.283; g.tri(v3(0, 2.55, 0), v3(Math.cos(t1) * 1.4, 2.05, Math.sin(t1) * 1.4), v3(Math.cos(t0) * 1.4, 2.05, Math.sin(t0) * 1.4), k % 2 ? w : a); }
-    return g.build(); };
+  const umbrella = umbrellaGeo;
   const lifeguard = (M, col, stripe) => {
     const W = C(0xf7f7f2), D = C(0x1d2a33);
     for (const [x, z] of [[-1.2, -1.2], [1.2, -1.2], [1.2, 1.2], [-1.2, 1.2]]) gb.add(boxAt(x, 0, z, 0.16, 2.3, 0.16), W, M);
@@ -475,7 +494,9 @@ function beach(world, r) {
     const so = shoreOff(s); if (so < 34) continue;
     if (r() < 0.5) { const o = 16 + r() * Math.min(so - 26, 120), p = R.pos(s, -o), y = H.terrainHeight(p.x, p.z); um[Math.floor(r() * 4)].push([p.x, y - 0.05, p.z, r()]); const q = R.pos(s + 1.6, -(o + 1.4)); towels.push([q.x, H.terrainHeight(q.x, q.z) + 0.02, q.z, r()]); }
     if (s - lastLG > 380) { lastLG = s; const M = frame(s, -so * 0.55, 1); M.elements[13] = H.terrainHeight(M.elements[12], M.elements[14]) - 0.1; lifeguard(M, C(PASTEL[Math.floor(r() * PASTEL.length)]), C(ACCENT[Math.floor(r() * ACCENT.length)])); }
-    if (s - lastNet > 900 && so > 60) { lastNet = s; const M = frame(s + 120, -so * 0.38, 1); M.elements[13] = H.terrainHeight(M.elements[12], M.elements[14]); for (const x of [-4.6, 4.6]) gb.add(boxAt(x, 0, 0, 0.1, 2.5, 0.1), 0xdddddd, M); gb.add(boxAt(0, 1.55, 0, 9.2, 0.9, 0.03), 0xf4f4f4, M); }
+    if (s - lastNet > 900 && so > 60) { lastNet = s; const M = frame(s + 120, -so * 0.38, 1); M.elements[13] = H.terrainHeight(M.elements[12], M.elements[14]); for (const x of [-4.6, 4.6]) gb.add(boxAt(x, 0, 0, 0.1, 2.5, 0.1), 0xdddddd, M); gb.add(boxAt(0, 1.55, 0, 9.2, 0.9, 0.03), 0xf4f4f4, M);
+      for (const z of [-8, 8]) gb.add(boxAt(0, 0.01, z, 8.1, 0.04, 0.07), 0x2f6fb8, M); for (const x of [-4, 4]) gb.add(boxAt(x, 0.01, 0, 0.07, 0.04, 16), 0x2f6fb8, M); // planens linjer
+      gb.add(new THREE.IcosahedronGeometry(0.11, 1), 0xffd23f, at(M, 1.4, 0.11, 3.2)); }
     if (!pierDone && s > KM(21.4) && so > 50) { pierDone = true; pier(world, s, so); }
   }
   um.forEach((list, i) => world.instanced(umbrella(umC[i]), H.lambertVC, list, () => 1, { shadow: true }));
@@ -490,6 +511,128 @@ function pier(world, s, so) {
   gb.add(boxAt(0, 0.3, 92, 9, 3.2, 7), C(0xa9d8f5), M).add(boxAt(0, 3.5, 92, 10, 0.3, 8), C(0xf7f5ef), M);
   const m = new THREE.Mesh(gb.build(), H.lambertVC); m.castShadow = H.HQ; m.receiveShadow = true; world.scene.add(m);
   const nm = new THREE.MeshBasicMaterial({ color: 0x2ff3ff }), n = new THREE.Mesh(boxAt(0, 3.85, 96.1, 9.6, 0.16, 0.16), nm); n.applyMatrix4(M); world.scene.add(n); world.night.push(ph => nm.color.set(0x2ff3ff).multiplyScalar(0.6 + ph * 2.4));
+}
+
+// ---------- strandpromenad av trä (stranden och promenaden in mot mål) ----------
+const onPromenade = s => { const k = zoneK(s); return k === 'beach' || (k === 'city' && (s > KM(26.9) || s < KM(0.5))); };
+function boardwalk(world) {
+  const tex = H.canvasTex(128, 256, (g, w, h) => { g.fillStyle = '#c9a477'; g.fillRect(0, 0, w, h); const r = R.rng(8);
+    for (let y = 0; y < h; y += 16) { const v = 0.85 + r() * 0.3; g.fillStyle = `rgba(${150 * v | 0},${112 * v | 0},${72 * v | 0},0.55)`; g.fillRect(0, y, w, 14); g.fillStyle = 'rgba(60,40,25,0.8)'; g.fillRect(0, y + 14, w, 2); }
+    for (let i = 0; i < 600; i++) { g.fillStyle = 'rgba(90,60,35,0.18)'; g.fillRect(r() * w, r() * h, 1 + r() * 18, 1); } });
+  const gb = new GB(true), top = C(0xffffff), side = C(0x8a6a48), up = v3(0, 1, 0), posts = [], rails = new GB(), balusters = [];
+  for (let i = 0; i < R.NS; i++) {
+    const s = i * R.STEP; if (!onPromenade(s) || !onPromenade(s + R.STEP) || !seaLeft(s)) continue;
+    const a0 = R.pos(s, -8.3), a1 = R.pos(s, -11.6), b0 = R.pos(s + R.STEP, -8.3), b1 = R.pos(s + R.STEP, -11.6), ya = R.elev(s) + 0.24, yb = R.elev(s + R.STEP) + 0.24;
+    const L = (p, y) => v3(p.x, y, p.z), v0 = s / 3.3, v1 = (s + R.STEP) / 3.3;
+    gb.quad(L(a0, ya), L(a1, ya), L(b1, yb), L(b0, yb), top, up, [[0, v0], [1, v0], [1, v1], [0, v1]]);
+    gb.quad(L(a1, ya - 0.9), L(a1, ya), L(b1, yb), L(b1, yb - 0.9), side, v3(a1.x - a0.x, 0, a1.z - a0.z));
+    if (i % 2 === 0) { const q = R.pos(s, -11.9); posts.push(new THREE.Matrix4().makeTranslation(q.x, ya - 0.4, q.z)); }
+    // vit balustrad längs promenaden in mot mål
+    if (zoneK(s) === 'city') { const q0 = R.pos(s, -11.45), q1 = R.pos(s + R.STEP, -11.45); rails.add(segGeo(v3(q0.x, ya + 0.95, q0.z), v3(q1.x, yb + 0.95, q1.z), 0.07, 0.07, 6), 0xf4f1e8).add(segGeo(v3(q0.x, ya + 0.12, q0.z), v3(q1.x, yb + 0.12, q1.z), 0.06, 0.06, 6), 0xf4f1e8);
+      for (let k = 0; k < 4; k++) { const t = k / 4, q = R.pos(s + t * R.STEP, -11.45); balusters.push(new THREE.Matrix4().makeTranslation(q.x, ya + 0.12 + (yb - ya) * t, q.z)); } }
+  }
+  if (gb.empty) return;
+  const mat = H.HQ ? H.MT.uvMat(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 0.85 }), H.MT.L.wood, new THREE.Vector2(3.3, 3.3), { fadeMap: 0.4 }) : new THREE.MeshLambertMaterial({ map: tex, vertexColors: true });
+  const m = new THREE.Mesh(gb.build(), mat); m.receiveShadow = true; m.userData.keepMat = true; world.scene.add(m);
+  world.scene.add(instM(new THREE.CylinderGeometry(0.12, 0.12, 1.4, 6), new THREE.MeshLambertMaterial({ color: 0x6b513a }), posts, false));
+  if (!rails.empty) { world.scene.add(new THREE.Mesh(rails.build(), H.lambertVC));
+    const bp = [[0, 0], [0.07, 0], [0.07, 0.06], [0.04, 0.12], [0.075, 0.38], [0.04, 0.68], [0.06, 0.76], [0.06, 0.83], [0, 0.83]].map(([r, y]) => new THREE.Vector2(r, y));
+    world.scene.add(instM(new THREE.LatheGeometry(bp, 6), new THREE.MeshLambertMaterial({ color: 0xf4f1e8 }), balusters, false)); }
+}
+
+// ---------- utegymmet Muskelstranden ----------
+function outdoorGym(world) {
+  let s = KM(21.3), so = 0; for (let k = 0; k < 30 && so < 40; k++) { so = shoreOff(s); if (so < 40) s += 25; } if (so < 40) return;
+  const off = -Math.min(24, so * 0.45), M = frame(s, off, -1, 0), y = footprint(M, 16, 9, 10); if (y == null) return; M.elements[13] = y;
+  const gb = new GB(), teal = C(0x3fd2c7), white = C(0xf2f2f2), dark = C(0x2b2f36), steel = C(0xb8bec6), black = C(0x17191d);
+  gb.add(boxAt(0, -0.05, 0, 17, 0.17, 10), dark, M); // gummigolv
+  // räcke för chins i tre höjder
+  for (const x of [-7, -4.6, -2.2]) gb.add(boxAt(x, 0, -2.6, 0.14, 2.7, 0.14), teal, M);
+  for (const [x0, x1, h] of [[-7, -4.6, 2.6], [-4.6, -2.2, 2.25]]) gb.add(boxAt((x0 + x1) / 2, h, -2.6, x1 - x0, 0.06, 0.06), steel, M);
+  for (let k = 0; k < 5; k++) gb.add(boxAt(-6.6 + k * 0.48, 1.1 + k * 0.28, -2.6, 0.05, 0.05, 0.9), steel, M); // stege
+  // barr och dipsställning
+  for (const z of [-0.3, 0.3]) { gb.add(boxAt(1.5, 1.15, z, 2.6, 0.06, 0.06), steel, M); for (const x of [0.4, 2.6]) gb.add(boxAt(x, 0, z, 0.1, 1.2, 0.1), teal, M); }
+  for (const x of [4.2, 5.4]) gb.add(boxAt(x, 0, -2.6, 0.1, 1.3, 0.1), teal, M).add(boxAt(x, 1.3, -2.85, 0.06, 0.06, 0.6), steel, M);
+  // bänkar och skivstångsställ
+  for (const [x, z] of [[4.8, 1.2], [1.2, 2.8]]) gb.add(boxAt(x, 0.38, z, 1.7, 0.1, 0.42), black, M).add(boxAt(x - 0.6, 0, z, 0.08, 0.38, 0.3), steel, M).add(boxAt(x + 0.6, 0, z, 0.08, 0.38, 0.3), steel, M);
+  for (const x of [-6.6, -4.6]) gb.add(boxAt(x, 0, 2.4, 0.12, 1.5, 0.12), teal, M);
+  for (const h of [0.9, 1.4]) { gb.add(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 6), steel, at(M, -5.6, h, 2.3).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2)));
+    for (const x of [-6.45, -4.75]) gb.add(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 14), black, at(M, x, h, 2.3).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2))); }
+  for (let k = 0; k < 4; k++) { const x = -2.6 + k * 0.6; gb.add(new THREE.SphereGeometry(0.15 + k * 0.02, 10, 8), black, at(M, x, 0.17, 3.4)).add(new THREE.TorusGeometry(0.08, 0.02, 5, 10), black, at(M, x, 0.36 + k * 0.02, 3.4)); }
+  // skylt
+  for (const x of [-3.2, 3.2]) gb.add(boxAt(x, 0, -4.6, 0.16, 3.6, 0.16), white, M);
+  const m = new THREE.Mesh(gb.build(), H.lambertVC); m.castShadow = H.HQ; m.receiveShadow = true; world.scene.add(m);
+  const tex = H.textTexture(['MUSKELSTRANDEN'], { w: 1024, h: 160, bg: '#0f1a3a', fg: '#3ff2e0', font: 'bold 104px system-ui', border: '#ff6fd8' });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 1.06), new THREE.MeshBasicMaterial({ map: tex })); sign.applyMatrix4(at(M, 0, 3.15, -4.5)); sign.userData.keepMat = true; world.scene.add(sign);
+  world.night.push(ph => sign.material.color.setScalar(0.85 + ph * 1.4));
+  world.events.push({ s: s - 250, kind: 'gym', name: 'Muskelstranden – utegymmet vid vattnet!' });
+}
+
+// ---------- monorail över trottoaren genom Palmstaden ----------
+function monorail(world) {
+  const a = KM(23.45), b = KM(26.85), OFF = 6.4, H0 = 9.2, gb = new GB(), con = C(0xe4e1da), dk = C(0x9aa0a8);
+  const P = (s, o, dy) => { const p = R.pos(s, o); p.y = R.elev(s) + dy; return p; };
+  for (let s = a; s < b; s += 4) { // balken
+    const s1 = Math.min(b, s + 4), A = [P(s, OFF - 0.45, H0), P(s, OFF + 0.45, H0), P(s, OFF + 0.45, H0 + 1.3), P(s, OFF - 0.45, H0 + 1.3)], B = [P(s1, OFF - 0.45, H0), P(s1, OFF + 0.45, H0), P(s1, OFF + 0.45, H0 + 1.3), P(s1, OFF - 0.45, H0 + 1.3)];
+    for (let k = 0; k < 4; k++) { const k1 = (k + 1) % 4, mid = A[k].clone().add(A[k1]).multiplyScalar(0.5), cen = P(s, OFF, H0 + 0.65); gb.quad(A[k], A[k1], B[k1], B[k], k === 0 ? dk : con, mid.sub(cen)); }
+  }
+  for (let s = a + 12; s < b - 6; s += 38) { // pelare, inte i lyktstolparna
+    const ls = ((s - 8) % 34 + 34) % 34, ss = ls < 5 ? s + 6 : ls > 29 ? s - 6 : s, M = frame(ss, OFF, 1, R.elev(ss) + 0.16);
+    gb.add(new THREE.CylinderGeometry(0.42, 0.55, H0 - 0.16, 10), con, at(M, 0, (H0 - 0.16) / 2, 0)).add(boxAt(0, H0 - 1.1, 0, 2.2, 1.1, 1.3), con, M);
+  }
+  const beam = new THREE.Mesh(gb.build(), H.lambertVC); beam.castShadow = H.HQ; beam.receiveShadow = true; world.scene.add(beam);
+  // tåget: tre vagnar, vitt med turkos fönsterband
+  const car = (nose) => { const g = new GB(), w = C(0xf4f6f8), t = C(0x2fb8c8);
+    g.add(boxAt(0, 0, 0, 2.5, 2.5, 10.4), w).add(boxAt(0, 0.12, 0, 2.54, 0.22, 10.44), t).add(boxAt(0, -0.35, 0, 1.1, 0.5, 9.0), C(0x8a9098));
+    if (nose) g.add(new THREE.SphereGeometry(1.25, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), w, H.M4(0, 1.25, 5.2, Math.PI / 2, 0, 0, 1, 1.5, 1));
+    return g.build(); };
+  const winMat = new THREE.MeshBasicMaterial({ color: 0x24394a }), winGeo = boxAt(0, 1.2, 0, 2.56, 0.85, 9.6);
+  const train = new THREE.Group(), cars = [];
+  for (let k = 0; k < 3; k++) { const g = new THREE.Group(); g.add(new THREE.Mesh(car(k === 0), H.lambertVC)); const wm = new THREE.Mesh(winGeo, winMat); wm.userData.keepMat = true; g.add(wm); g.children[0].castShadow = H.HQ; train.add(g); cars.push(g); }
+  world.scene.add(train); world.monorail = { get s() { return st; } };
+  world.night.push(ph => winMat.color.set(0x24394a).lerp(new THREE.Color(0xfff2c8).multiplyScalar(1.6), ph));
+  let st = a + 40, dir = 1, wait = 0; const V = 13;
+  world.anim.push((t, dt = 0.016) => {
+    if (wait > 0) wait -= dt; else { st += dir * V * Math.min(dt, 0.1); if (st > b - 8) { st = b - 8; dir = -1; wait = 5; } if (st < a + 30) { st = a + 30; dir = 1; wait = 5; } }
+    cars.forEach((g, k) => { const s = st - dir * k * 10.9, p = R.pos(s, OFF), [tx, tz] = R.tangent(s); g.position.set(p.x, R.elev(s) + H0 + 1.45, p.z); g.rotation.y = Math.atan2(tx, tz) + (dir < 0 ? Math.PI : 0); });
+  });
+  world.events.push({ s: a - 200, kind: 'monorail', name: 'Monorailen susar fram över gatan i Palmstaden' });
+}
+
+// ---------- kaféer med parasoller i centrum ----------
+function cafes(world) {
+  const r = R.rng(919), gb = new GB(), um = [[], [], [], []], cols = [0xff5a7a, 0x3fd2c7, 0xffd23f, 0x7a6cff], wood = C(0x7a5534), white = C(0xf2f2f2);
+  for (const side of [-1, 1]) for (let s = KM(24.0); s < KM(26.6); s += 60 + r() * 50) {
+    if (side < 0 && seaLeft(s)) continue;
+    for (let k = 0; k < 3; k++) {
+      const ss = s + k * 4.2, off = side * (13.2 + r() * 1.6), M = frame(ss, off, side, 0), y = footprint(M, 3, 3, 9.5); if (y == null) continue; M.elements[13] = y;
+      gb.add(new THREE.CylinderGeometry(0.45, 0.45, 0.04, 14), white, at(M, 0, 0.74, 0)).add(new THREE.CylinderGeometry(0.04, 0.05, 0.74, 6), C(0x333333), at(M, 0, 0.37, 0));
+      for (const x of [-0.75, 0.75]) gb.add(boxAt(x, 0.44, 0, 0.42, 0.05, 0.42), wood, M).add(boxAt(x + Math.sign(x) * 0.2, 0.44, 0, 0.04, 0.45, 0.42), wood, M).add(boxAt(x, 0, 0, 0.04, 0.44, 0.04), C(0x333333), M);
+      const p = v3(0, 0, 0).applyMatrix4(M); um[Math.floor(r() * 4)].push([p.x, y, p.z, r()]);
+    }
+  }
+  if (!gb.empty) { const m = new THREE.Mesh(gb.build(), H.lambertVC); m.castShadow = H.HQ; m.receiveShadow = true; world.scene.add(m); }
+  um.forEach((list, i) => list.length && world.instanced(umbrellaGeo(cols[i]), H.lambertVC, list, () => 0.95, { shadow: true }));
+}
+
+// ---------- Neonnatten: ljusslingor i sicksack över gatan ----------
+function stringLights(world) {
+  const pts = [], wires = [], cols = [0xffd27a, 0xff6fd8, 0x3ff2e0, 0xffd27a, 0xa77bff];
+  for (let s = 8; s < R.L; s += 34) {
+    if (!inCity(s) || !inCity(s + 34)) continue;
+    const A = R.pos(s, -8.0), B = R.pos(s + 17, 8.0), Cc = R.pos(s + 34, -8.0);
+    for (const [p, q] of [[A, B], [B, Cc]]) {
+      const ya = R.elev(s) + 6.6, n = 14; let prev = null;
+      for (let i = 0; i <= n; i++) { const t = i / n, x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t, y = ya - Math.sin(Math.PI * t) * 1.3; const v = v3(x, y, z);
+        if (prev) wires.push(prev.x, prev.y, prev.z, x, y, z); prev = v; if (i > 0 && i < n) pts.push(v); }
+    }
+  }
+  if (!pts.length) return;
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
+  world.scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x1a1a1a })));
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff }), im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 6, 5), mat, pts.length), c = new THREE.Color();
+  pts.forEach((p, i) => { im.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y - 0.12, p.z)); im.setColorAt(i, c.set(cols[i % cols.length]).multiplyScalar(2.2)); });
+  im.userData.keepMat = true; world.scene.add(im);
 }
 
 // ---------- oasen och ökenmiljön ----------

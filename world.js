@@ -6,11 +6,11 @@ import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from './vendor/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 import { FXAAShader } from './vendor/jsm/shaders/FXAAShader.js';
-import * as R from './route.js?v=202612211721';
-import * as D from './desert.js?v=202612211721';
-import * as BD from './body.js?v=202612211721';
-import * as MT from './mats.js?v=202612211721';
-import * as LM from './landmarks.js?v=202612211721';
+import * as R from './route.js?v=202612211742';
+import * as D from './desert.js?v=202612211742';
+import * as BD from './body.js?v=202612211742';
+import * as MT from './mats.js?v=202612211742';
+import * as LM from './landmarks.js?v=202612211742';
 
 const { smooth } = R;
 const V = () => new THREE.Vector3();
@@ -815,6 +815,7 @@ export class World {
     };
     // vägens uv: tvärs 0–1 över 6,6 m, längs 1 per 18 m. Asfaltfotot är 2 × 2 m.
     const road = new THREE.Mesh(mk(3.3, 0.08), HQ ? MT.roadMat(new THREE.MeshStandardMaterial({ map: tex, normalMap: roadNormal, normalScale: new THREE.Vector2(0.15, 0.15), roughness: 0.88 }), new THREE.Vector2(3.3, 9)) : new THREE.MeshLambertMaterial({ map: tex })); road.receiveShadow = true;
+    if (HQ && OK && R.ROUTE.night && road.material.userData.U) { const m = road.material; m.userData.U.uWet.value = 1; m.envMapIntensity = 1.6; } // Neonnatten: våt, blank asfalt
     const shoulder = new THREE.Mesh(mk(4.7, 0.04), HQ ? MT.uvMat(new THREE.MeshStandardMaterial({ map: gravel, roughness: 1 }), MT.L.gravel, new THREE.Vector2(9.4, 18), { fadeMap: 0.5 }) : new THREE.MeshLambertMaterial({ map: gravel })); shoulder.receiveShadow = true;
     this.scene.add(shoulder, road);
     if (OK) D.sidewalks(this);
