@@ -60,6 +60,7 @@ function frame(s, off, side, y) {
 }
 const at = (M, x, y, z) => M.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z));
 const wrapS = s => ((s % R.L) + R.L) % R.L;
+const OKF = k => k / 29.1, KM = k => OKF(k) * R.L; // km-punkter på Ökenkustens banskiss
 const zoneK = s => R.zoneAt(s).kind;
 const inCity = s => { const k = zoneK(s); return k === 'city' || k === 'beach'; };
 const seaLeft = s => H.ZW.sea[Math.floor(wrapS(s) / R.STEP) % R.NS] > 0;
@@ -161,15 +162,16 @@ export function flora(world) {
   world.instanced(P.bent, P.mat, oas.filter((p, i) => i % 4 === 3), p => 0.8 + p[3] * 0.4, { tint: palmTint });
   const cityP = world.scatter(hi ? 650 : 300, (z, d, y, r) => (z.kind === 'city' || z.kind === 'beach') && d > 14 && d < 300 && r() < 0.7, 62);
   world.instanced(P.bent, P.mat, cityP, p => 0.8 + p[3] * 0.45, { tint: palmTint });
-  const dry = (z) => z.kind === 'desert' || z.kind === 'pyramid';
+  const dry = (z) => z.kind === 'desert' || z.kind === 'pyramid' || z.kind === 'canyon' || z.kind === 'cliff';
   const cac = world.scatter(hi ? 420 : 200, (z, d, y, r) => dry(z) && r() < 0.85, 63);
   [cactusGeo(7), cactusGeo(8)].forEach((g, i) => world.instanced(g, H.lambertVC, cac.filter((p, j) => j % 2 === i), p => 0.7 + p[3] * 0.6, { tint: palmTint }));
-  const shr = world.scatterNear(hi ? 2400 : 1000, 6, 70, z => ({ desert: 0.9, pyramid: 0.7, oasis: 0.6, beach: 0.06, city: 0.05 })[z.kind] || 0, 64);
+  const shr = world.scatterNear(hi ? 2400 : 1000, 6, 70, z => ({ desert: 0.9, pyramid: 0.7, canyon: 0.5, cliff: 0.45, oasis: 0.6, beach: 0.06, city: 0.05 })[z.kind] || 0, 64);
   world.instanced(shrubGeo(91, true), H.lambertVC, shr.filter((p, i) => i % 3), p => 0.5 + p[3] * 0.9, { tint: palmTint, shadow: false });
   world.instanced(shrubGeo(93, false), H.lambertVC, shr.filter((p, i) => !(i % 3)), p => 0.5 + p[3] * 0.8, { tint: palmTint, shadow: false });
   const rocks = world.scatter(hi ? 900 : 450, (z, d, y, r) => dry(z) && r() < 0.9, 65);
-  world.instanced(rockGeo(11), H.lambertVC, rocks.filter((p, i) => i % 2), p => 0.6 + Math.pow(p[3], 2) * 4, { tint: palmTint });
-  world.instanced(rockGeo(23), H.lambertVC, rocks.filter((p, i) => !(i % 2)), p => 0.6 + Math.pow(p[3], 2) * 3, { tint: palmTint });
+  // stora block bara en bit från vägen
+  world.instanced(rockGeo(11), H.lambertVC, rocks.filter((p, i) => i % 2), p => 0.6 + Math.pow(p[3], 2) * 4 * H.smooth(12, 70, p[4]), { tint: palmTint });
+  world.instanced(rockGeo(23), H.lambertVC, rocks.filter((p, i) => !(i % 2)), p => 0.6 + Math.pow(p[3], 2) * 3 * H.smooth(12, 70, p[4]), { tint: palmTint });
   // stora klippformationer långt ut i öknen
   const far = [], rf = R.rng(812), B = R.BOUNDS;
   for (let i = 0; i < (hi ? 1400 : 600); i++) {
@@ -381,7 +383,7 @@ export function city(world) {
   const towers = [];
   for (const side of [-1, 1]) for (let s = 0; s < R.L; s += 24) {
     if (!inCity(s) || (side < 0 && seaLeft(s))) continue;
-    const f = s / R.L, dc = Math.min(Math.abs(f - 0.985), 1 - Math.abs(f - 0.985)), dens = Math.exp(-((dc / 0.05) ** 2));
+    const f = s / R.L, dc = Math.min(Math.abs(f - 0.87), 1 - Math.abs(f - 0.87)), dens = Math.exp(-((dc / 0.05) ** 2));
     if (r() > 0.25 + dens * 0.6) continue;
     const off = side * (125 + Math.pow(r(), 1.2) * (dens > 0.3 ? 430 : 300)), p = R.pos(s, off);
     const w = 20 + r() * 16, d = 18 + r() * 14, h = 40 + r() * 60 + dens * r() * 130;
@@ -390,7 +392,7 @@ export function city(world) {
     if (tower(p.x, p.z, Math.atan2(tx, tz), w, d, h)) towers.push({ x: p.x, z: p.z, r: Math.max(w, d) * 0.72 });
   }
   // stor skylt vid infarten
-  { const s = 0.874 * R.L, M = frame(s, 13, 1); M.elements[13] = R.elev(s);
+  { const s = KM(23.3), M = frame(s, 13, 1); M.elements[13] = R.elev(s);
     gB.add(boxAt(-5, 0, 0, 0.4, 7, 0.4), 0x333a44, M).add(boxAt(5, 0, 0, 0.4, 7, 0.4), 0x333a44, M);
     const tex = H.textTexture(['VÄLKOMMEN TILL', 'PALMSTADEN'], { w: 1024, h: 420, bg: '#14102a', fg: '#ff6fd8', font: 'bold 130px system-ui', border: '#3ff2e0' });
     const bb = new THREE.Mesh(new THREE.PlaneGeometry(12, 4.9), new THREE.MeshBasicMaterial({ map: tex })); bb.applyMatrix4(at(M, 0, 8.5, 0.25)); sc.add(bb); world.night.push(ph => bb.material.color.setScalar(0.85 + ph * 1.6));
@@ -474,7 +476,7 @@ function beach(world, r) {
     if (r() < 0.5) { const o = 16 + r() * Math.min(so - 26, 120), p = R.pos(s, -o), y = H.terrainHeight(p.x, p.z); um[Math.floor(r() * 4)].push([p.x, y - 0.05, p.z, r()]); const q = R.pos(s + 1.6, -(o + 1.4)); towels.push([q.x, H.terrainHeight(q.x, q.z) + 0.02, q.z, r()]); }
     if (s - lastLG > 380) { lastLG = s; const M = frame(s, -so * 0.55, 1); M.elements[13] = H.terrainHeight(M.elements[12], M.elements[14]) - 0.1; lifeguard(M, C(PASTEL[Math.floor(r() * PASTEL.length)]), C(ACCENT[Math.floor(r() * ACCENT.length)])); }
     if (s - lastNet > 900 && so > 60) { lastNet = s; const M = frame(s + 120, -so * 0.38, 1); M.elements[13] = H.terrainHeight(M.elements[12], M.elements[14]); for (const x of [-4.6, 4.6]) gb.add(boxAt(x, 0, 0, 0.1, 2.5, 0.1), 0xdddddd, M); gb.add(boxAt(0, 1.55, 0, 9.2, 0.9, 0.03), 0xf4f4f4, M); }
-    if (!pierDone && s > 0.795 * R.L && so > 50) { pierDone = true; pier(world, s, so); }
+    if (!pierDone && s > KM(21.4) && so > 50) { pierDone = true; pier(world, s, so); }
   }
   um.forEach((list, i) => world.instanced(umbrella(umC[i]), H.lambertVC, list, () => 1, { shadow: true }));
   world.instanced(new THREE.BoxGeometry(0.9, 0.04, 1.9), new THREE.MeshLambertMaterial({ color: 0xffffff }), towels, () => 1, { shadow: false, tint: p => new THREE.Color().setHSL(p[3], 0.75, 0.6) });
@@ -500,15 +502,15 @@ export function oasisAndDesert(world) {
     for (const x of [-w / 3, w / 3]) gb.add(boxAt(x, 1.6, d / 2 + 0.02, 0.8, 0.8, 0.06), 0x2a2016, M);
     if (r() < 0.35) gb.add(new THREE.SphereGeometry(Math.min(w, d) * 0.32, 12, 6, 0, 6.283, 0, Math.PI / 2), 0xf4f0e6, at(M, 0, h + 0.5, 0));
   };
-  for (let s = 0.37 * R.L; s < 0.45 * R.L; s += 11) for (const side of [-1, 1]) {
+  for (let s = KM(6.3); s < KM(8.8); s += 11) for (const side of [-1, 1]) {
     if (r() > 0.42) continue; const w = 5 + r() * 4, d = 5 + r() * 4, off = side * (16 + r() * 50 + d / 2), M = frame(s, off, side, 0);
     const y = footprint(M, w, d, 10); if (y == null) continue; M.elements[13] = y - 0.3; house(M, w, d, 3 + r() * 2.5, mud[Math.floor(r() * mud.length)]);
   }
   // randiga tält och marknadsstånd
   const tent = (M, a, b, R0 = 3.2, h = 3) => { const n = 8, A = C(a), B = C(b); for (let k = 0; k < n; k++) { const t0 = k / n * 6.283, t1 = (k + 1) / n * 6.283; const p0 = v3(Math.cos(t0) * R0, 0.9, Math.sin(t0) * R0).applyMatrix4(M), p1 = v3(Math.cos(t1) * R0, 0.9, Math.sin(t1) * R0).applyMatrix4(M), ap = v3(0, h, 0).applyMatrix4(M); gb.tri(ap, p1, p0, k % 2 ? A : B); const q0 = v3(Math.cos(t0) * R0, 0, Math.sin(t0) * R0).applyMatrix4(M), q1 = v3(Math.cos(t1) * R0, 0, Math.sin(t1) * R0).applyMatrix4(M); gb.quad(q0, q1, p1, p0, k % 2 ? A : B, v3(Math.cos(t0 + 0.39), 0, Math.sin(t0 + 0.39))); } };
-  for (let i = 0; i < 7; i++) { const s = (0.385 + i * 0.008) * R.L, M = frame(s, -(13 + r() * 10), -1, 0); const y = footprint(M, 7, 7, 9); if (y == null) continue; M.elements[13] = y - 0.1; tent(M, [0xd8433c, 0x2f6fb8, 0x2e9b6b, 0xe0a030][i % 4], 0xf3ead8); }
+  for (let i = 0; i < 7; i++) { const s = KM(6.55 + i * 0.3), M = frame(s, -(13 + r() * 10), -1, 0); const y = footprint(M, 7, 7, 9); if (y == null) continue; M.elements[13] = y - 0.1; tent(M, [0xd8433c, 0x2f6fb8, 0x2e9b6b, 0xe0a030][i % 4], 0xf3ead8); }
   // brunn
-  { const p = R.pos(0.405 * R.L, -12), M = new THREE.Matrix4().makeTranslation(p.x, H.terrainHeight(p.x, p.z), p.z); gb.add(new THREE.CylinderGeometry(1.3, 1.4, 1.0, 14), 0xbfa27a, at(M, 0, 0.5, 0)); for (const x of [-1.2, 1.2]) gb.add(boxAt(x, 0, 0, 0.15, 2.6, 0.15), wood, M); gb.add(boxAt(0, 2.5, 0, 2.6, 0.15, 0.15), wood, M); }
+  { const p = R.pos(KM(7.3), -12), M = new THREE.Matrix4().makeTranslation(p.x, H.terrainHeight(p.x, p.z), p.z); gb.add(new THREE.CylinderGeometry(1.3, 1.4, 1.0, 14), 0xbfa27a, at(M, 0, 0.5, 0)); for (const x of [-1.2, 1.2]) gb.add(boxAt(x, 0, 0, 0.15, 2.6, 0.15), wood, M); gb.add(boxAt(0, 2.5, 0, 2.6, 0.15, 0.15), wood, M); }
   // elstolpar längs ökenvägen
   const poles = [], wires = [], pg = new GB();
   pg.add(new THREE.CylinderGeometry(0.11, 0.15, 8, 6), 0x6b5038, H.M4(0, 4, 0)).add(boxAt(0, 7.2, 0, 0.12, 0.12, 2.4), 0x6b5038).add(boxAt(0, 7.3, -1.0, 0.1, 0.18, 0.1), 0xdddddd).add(boxAt(0, 7.3, 1.0, 0.1, 0.18, 0.1), 0xdddddd).add(boxAt(0, 7.3, 0, 0.1, 0.18, 0.1), 0xdddddd);
@@ -524,10 +526,10 @@ export function oasisAndDesert(world) {
   if (wires.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); sc.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x2a2a2a, transparent: true, opacity: 0.7 }))); }
   // vägskyltar
   const sign = (s, side, tex, w = 2.6, h = 1.3) => { const M = frame(s, side * 7.4, side, R.elev(s)); gb.add(boxAt(0, 0, -w * 0.35, 0.1, 2.6, 0.1), 0x9aa0a6, M).add(boxAt(0, 0, w * 0.35, 0.1, 2.6, 0.1), 0x9aa0a6, M).add(boxAt(-side * 0.04, 2.55, 0, 0.04, h + 0.1, w + 0.1), 0x8a9096, M); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: tex })); m.applyMatrix4(at(M, side * 0.02, 2.6 + h / 2, 0).multiply(new THREE.Matrix4().makeRotationY(side * Math.PI / 2))); sc.add(m); };
-  const km = f => Math.max(1, Math.round(((f * R.L - 0.1 * R.L + R.L) % R.L) / 1000));
-  sign(0.09 * R.L, 1, sandSign(['PYRAMIDERNA', km(0.5) + ' km']));
-  sign(0.33 * R.L, 1, sandSign(['OASEN', '3 km'], '#2e8b57'));
-  sign(0.64 * R.L, 1, sandSign(['PALMSTADEN', Math.round((0.875 - 0.64) * R.L / 1000) + ' km'], '#c2185b'));
+  sign(KM(2.0), 1, sandSign(['OASEN', '4 km'], '#2e8b57'));
+  sign(KM(5.0), 1, sandSign(['PYRAMIDERNA', '8 km']));
+  sign(KM(9.1), 1, sandSign(['FARAOS BACKE', '4 km · 220 hm'], '#b5562c'));
+  sign(KM(17.0), 1, sandSign(['PALMSTADEN', '6 km'], '#c2185b'));
   const camelTex = H.canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(128, 14); g.lineTo(246, 236); g.lineTo(10, 236); g.closePath(); g.fill();
     g.strokeStyle = '#d32f2f'; g.lineWidth = 20; g.lineJoin = 'round'; g.beginPath(); g.moveTo(128, 26); g.lineTo(234, 228); g.lineTo(22, 228); g.closePath(); g.stroke();
@@ -536,7 +538,7 @@ export function oasisAndDesert(world) {
   });
   for (const sp of R.MOOSE) sign(sp.f * R.L - 220, sp.off > 0 ? 1 : -1, camelTex, 1.5, 1.5);
   const m = new THREE.Mesh(gb.build(), H.lambertVC); m.castShadow = H.HQ; m.receiveShadow = true; sc.add(m);
-  world.events.push({ s: 0.375 * R.L, kind: 'oasis', name: 'Oasen: palmer, flamingos och svalt vatten' });
+  world.events.push({ s: KM(6.3), kind: 'oasis', name: 'Oasen: palmer, flamingos och svalt vatten' });
 }
 
 // ---------- djur: kameler och flamingos ----------
@@ -606,9 +608,10 @@ export function animals(world) {
 let SITES = null;
 export function sites() {
   if (SITES) return SITES;
-  const want = [{ f: 0.562, off: 240, S: 200, k: 0.64, cap: true }, { f: 0.592, off: 215, S: 165, k: 0.64 }, { f: 0.585, off: -190, S: 90, k: 0.62 }, { f: 0.607, off: -120, S: 30, k: 0.6 }, { f: 0.613, off: -118, S: 27, k: 0.6 }, { f: 0.619, off: -122, S: 24, k: 0.6 }];
+  // vid toppen av Faraos backe (km 12,3–13,5 på banskissen)
+  const want = [{ f: OKF(12.95), off: 250, S: 200, k: 0.64, cap: true }, { f: OKF(13.5), off: 225, S: 160, k: 0.64 }, { f: OKF(12.75), off: -190, S: 90, k: 0.62 }, { f: OKF(12.35), off: -120, S: 30, k: 0.6 }, { f: OKF(12.45), off: -118, S: 27, k: 0.6 }, { f: OKF(12.55), off: -122, S: 24, k: 0.6 }];
   const list = want.map(w => { let off = w.off, p; for (let t = 0; t < 40; t++) { p = R.pos(w.f * R.L, off); if (R.nearest(p.x, p.z, 8).d > w.S * 0.72 + 26) break; off += Math.sign(off) * 12; } return { x: p.x, z: p.z, S: w.S, Hh: w.S * w.k, cap: w.cap }; });
-  const sp = R.pos(0.47 * R.L, 66), q = R.pos(0.47 * R.L, 0); list.sphinx = { x: sp.x, z: sp.z, yaw: Math.atan2(q.x - sp.x, q.z - sp.z) };
+  const sp = R.pos(KM(12.25), 66), q = R.pos(KM(12.25), 0); list.sphinx = { x: sp.x, z: sp.z, yaw: Math.atan2(q.x - sp.x, q.z - sp.z) };
   SITES = list; return list;
 }
 export function pads() {
@@ -660,7 +663,7 @@ export function pyramids(world) {
     gb.add(new THREE.ConeGeometry(0.62, 1.4, 4), au, at(M, 0, 14.9, 0).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 4)));
   }
   const r = R.rng(321);
-  for (let s = climb.b + 60; s < 0.6 * R.L; s += 15) for (const side of [-1, 1]) {
+  for (let s = climb.b - 260; s < climb.b + 300; s += 15) for (const side of [-1, 1]) { // pelargång över toppen
     if (r() < 0.25) continue; const M = frame(s, side * (17 + r() * 3), side, 0), y = H.terrainHeight(M.elements[12], M.elements[14]); M.elements[13] = y - 0.3;
     const broken = r() < 0.4, h = broken ? 1.5 + r() * 3.5 : 7.5 + r() * 1.5;
     gb.add(boxAt(0, 0, 0, 2.2, 0.7, 2.2), c3, M).add(new THREE.CylinderGeometry(0.75, 0.85, h, 12), c2, at(M, 0, 0.7 + h / 2, 0));
@@ -668,8 +671,8 @@ export function pyramids(world) {
     else gb.add(new THREE.CylinderGeometry(0.75, 0.75, 2.2, 12), c2, at(M, 2.4, 0.7, 1.5).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2)));
   }
   const m = new THREE.Mesh(gb.build(), H.lambertVC); m.castShadow = H.HQ; m.receiveShadow = true; sc.add(m);
-  world.events.push({ s: 0.455 * R.L, kind: 'pyramid', name: 'Pyramiderna reser sig över sanden!' });
-  world.events.push({ s: 0.47 * R.L, kind: 'sphinx', name: 'Lejonstatyn vaktar Faraos backe' });
+  world.events.push({ s: KM(11.6), kind: 'pyramid', name: 'Pyramiderna reser sig vid toppen!' });
+  world.events.push({ s: KM(12.1), kind: 'sphinx', name: 'Lejonstatyn vaktar Faraos backe' });
 }
 export function climbTop(world, climb) { // tältkafé med lyktor på toppen
   const gb = new GB(), M = frame(climb.b + 45, -30, -1, 0), y = H.terrainHeight(M.elements[12], M.elements[14]); M.elements[13] = y - 0.1;
@@ -703,13 +706,13 @@ export function yachts(world) {
     const sp = 1 + r() * 2, w = (r() < 0.5 ? -1 : 1) * sp / (180 + r() * 200), ph = r() * 6;
     world.anim.push((t, dt) => { dt = dt || 0; g.rotation.y += w * dt; g.translateZ(sp * dt); g.rotation.z = Math.sin(t + ph) * 0.04; g.position.y = R.WATER + Math.sin(t * 1.1 + ph) * 0.12; });
   }
-  world.events.push({ s: 0.71 * R.L, kind: 'sea', name: 'Turkost hav och vita jakter ute på vattnet!' });
+  world.events.push({ s: KM(20.6), kind: 'sea', name: 'Turkost hav och vita jakter ute på vattnet!' });
 }
 
 // ---------- avlägsna mesaberg och sanddyner ----------
 export function mesas(world) {
   const rnd = R.rng(717), B = R.BOUNDS, cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2, parts = [];
-  const seaAng = []; for (let i = 0; i < R.NS; i += 20) { const f = i / R.NS; if (f > 0.66 && f < 0.99) seaAng.push(Math.atan2(R.raw.PZ[i] - cz, R.raw.PX[i] - cx)); }
+  const seaAng = []; for (let i = 0; i < R.NS; i += 20) { const f = i / R.NS; if (f > OKF(14.6) && f < 0.99) seaAng.push(Math.atan2(R.raw.PZ[i] - cz, R.raw.PX[i] - cx)); }
   const nearSea = a => seaAng.some(b => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 0.25);
   for (let i = 0; i < 54; i++) {
     const a = i / 54 * 6.283 + rnd() * 0.1; if (nearSea(a)) continue;

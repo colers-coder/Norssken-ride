@@ -222,10 +222,11 @@ export function headGeo(L) {
   const RF = curve([[0, 0.05], [0.06, 0.086], [0.14, 0.082], [0.26, 0.086], [0.38, 0.089], [0.5, 0.088], [0.6, 0.094], [0.75, 0.088], [0.9, 0.066], [1, 0.024]]);
   const RB = curve([[0, 0.01], [0.08, 0.02], [0.22, 0.045], [0.38, 0.08], [0.52, 0.098], [0.64, 0.104], [0.78, 0.096], [0.9, 0.07], [1, 0.024]]);
   const hairLine = a => { const c = Math.cos(a); return c > 0 ? 0.74 + 0.08 * c : 0.74 + 0.33 * c; }; // bak: ner till nacken
-  const isHair = (t, a) => !bald && t > hairLine(a) - (Math.abs(Math.sin(a)) > 0.9 && Math.cos(a) < 0.3 ? 0.18 : 0);
+  const long = st === 'long'; // långt hår ner till hakan på sidorna och bak
+  const isHair = (t, a) => !bald && (t > hairLine(a) - (Math.abs(Math.sin(a)) > 0.9 && Math.cos(a) < 0.3 ? 0.18 : 0) || long && Math.cos(a) < 0.3 && t > 0.1);
   const beard = L.beard;
   const isBeard = (t, a) => { const c = Math.cos(a); if (!beard) return false; if (beard === 'mustache') return t > 0.3 && t < 0.345 && Math.abs(a) < 0.5; return t < 0.42 && c > -0.15 && !(t > 0.22 && t < 0.31 && Math.abs(a) < 0.42) && !(t > 0.31 && c > 0.55); };
-  const vol = st === 'curly' ? 0.013 : st === 'bun' ? 0.007 : st === 'slick' ? 0.005 : 0.006;
+  const vol = st === 'curly' ? 0.013 : st === 'bun' ? 0.007 : st === 'slick' ? 0.005 : long ? 0.011 : 0.006;
   const g = loft({
     ts: range(0, 1, 26), seg: 30, cap0: 0, cap1: 0,
     shape: (t, a) => {
@@ -236,7 +237,7 @@ export function headGeo(L) {
       let x = s * rx, z = ce * rz;
       if (c > 0) { const eye = bump(t, 0.5, 0.05) * bump(Math.abs(a), 0.4, 0.17); z -= 0.007 * eye; const ck = bump(t, 0.42, 0.07) * bump(Math.abs(a), 0.8, 0.25); x += Math.sign(s) * 0.003 * ck; z += 0.003 * ck; z += 0.004 * bump(t, 0.6, 0.035) * bump(Math.abs(a), 0.35, 0.3); }
       let d = 0;
-      if (isHair(t, a)) d += vol * sm(0, 0.05, t - hairLine(a) + 0.18 * 0) * (st === 'curly' ? 1 + 0.35 * Math.sin(a * 9) * Math.sin(t * 40) : 1);
+      if (isHair(t, a)) d += long && t < hairLine(a) ? vol * (1 + 0.8 * sm(0.6, 0.15, t)) * sm(0.1, 0.16, t) * (1 + 0.15 * Math.sin(a * 11)) : vol * sm(0, 0.05, t - hairLine(a) + 0.18 * 0) * (st === 'curly' ? 1 + 0.35 * Math.sin(a * 9) * Math.sin(t * 40) : 1);
       if (beard && beard !== 'stubble' && isBeard(t, a)) d += beard === 'mustache' ? 0.004 : 0.008 * sm(0.42, 0.3, t);
       if (d) { const l = Math.hypot(x, z) || 1; x += x / l * d; z += z / l * d; }
       return [x, z];

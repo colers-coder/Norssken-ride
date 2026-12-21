@@ -84,16 +84,23 @@ export function terrainMat(mat, layers, far = 170) {
   mat.userData.U = { uTL: { value: new THREE.Vector4(...layers) }, uDetFar: { value: far }, uFadeTo: { value: texMean(mat.map) } };
   return patch(mat, 'nr-det-ter', sh => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 dsp; varying vec4 vSp; varying vec2 vDUv; varying float vDZ;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvSp = dsp; vDUv = (modelMatrix * vec4(transformed, 1.0)).xz; vDZ = -mvPosition.z;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 dsp; varying vec4 vSp; varying vec3 vDP; varying float vDZ;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvSp = dsp; vDP = (modelMatrix * vec4(transformed, 1.0)).xyz; vDZ = -mvPosition.z;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + HEAD + 'uniform vec4 uTL; uniform float uDetFar; uniform vec3 uFadeTo; varying vec4 vSp; varying vec2 vDUv; varying float vDZ;')
+      .replace('#include <common>', '#include <common>\n' + HEAD + 'uniform vec4 uTL; uniform float uDetFar; uniform vec3 uFadeTo; varying vec4 vSp; varying vec3 vDP; varying float vDZ;')
       .replace('#include <map_fragment>', `
         float dk = uDetOn > 0.5 ? 1.0 - smoothstep(uDetFar * 0.5, uDetFar, vDZ) : 0.0;
         #ifdef USE_MAP
           diffuseColor *= mix(texture2D(map, vMapUv), vec4(uFadeTo, 1.0), dk * 0.85); // den gamla kornigheten tonas ut nära
         #endif`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        // branta väggar (klippor, kanjoner): texturen läggs från sidan i stället för uppifrån, så att den inte dras ut
+        #ifdef FLAT_SHADED
+          vec3 dwn = abs(normalize(cross(dFdx(vDP), dFdy(vDP))));
+        #else
+          vec3 dwn = abs(inverseTransformDirection(normalize(vNormal), viewMatrix)); // mjuk normal: bytet följer jämna kurvor
+        #endif
+        vec2 vDUv = dwn.y > 0.55 ? vDP.xz : (dwn.x > dwn.z ? vDP.zy : vDP.xy);
         vec2 dgx = dFdx(vDUv), dgy = dFdy(vDUv); vec3 dc = vec3(0.0); vec4 dn = vec4(0.0); float ws = 0.0;
         if (dk > 0.0) {
           for (int i = 0; i < 4; i++) {

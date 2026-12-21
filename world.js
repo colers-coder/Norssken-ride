@@ -6,10 +6,11 @@ import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from './vendor/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 import { FXAAShader } from './vendor/jsm/shaders/FXAAShader.js';
-import * as R from './route.js?v=202612211640';
-import * as D from './desert.js?v=202612211640';
-import * as BD from './body.js?v=202612211640';
-import * as MT from './mats.js?v=202612211640';
+import * as R from './route.js?v=202612211721';
+import * as D from './desert.js?v=202612211721';
+import * as BD from './body.js?v=202612211721';
+import * as MT from './mats.js?v=202612211721';
+import * as LM from './landmarks.js?v=202612211721';
 
 const { smooth } = R;
 const V = () => new THREE.Vector3();
@@ -37,13 +38,39 @@ let FLAT = 14;
 const OK = R.GEOM_IS_OKEN;
 // Ökenkusten: utjämnade zonvikter längs vägen (öken, stad) och vilken sida havet ligger på
 const ZW = OK ? (() => {
-  const n = R.NS, rd = new Float32Array(n), rc = new Float32Array(n), d = new Float32Array(n), c = new Float32Array(n), sea = new Uint8Array(n), W = 60;
-  for (let i = 0; i < n; i++) { const k = R.zoneAt(i * R.STEP).kind; rd[i] = k === 'desert' ? 1 : k === 'pyramid' ? 0.45 : 0; rc[i] = k === 'city' || k === 'beach' ? 1 : 0; const p = R.pos(i * R.STEP, -330); sea[i] = R.lakeDepth(p.x, p.z) > 0.5 ? 1 : 0; }
-  let a = 0, b = 0; for (let j = -W; j <= W; j++) { const k = (j + n) % n; a += rd[k]; b += rc[k]; }
-  for (let i = 0; i < n; i++) { d[i] = a / (2 * W + 1); c[i] = b / (2 * W + 1); const o = (i - W + n) % n, q = (i + W + 1) % n; a += rd[q] - rd[o]; b += rc[q] - rc[o]; }
-  return { d, c, sea };
+  const n = R.NS, rd = new Float32Array(n), rc = new Float32Array(n), rr = new Float32Array(n), d = new Float32Array(n), c = new Float32Array(n), r = new Float32Array(n), sea = new Uint8Array(n), W = 60;
+  for (let i = 0; i < n; i++) { const k = R.zoneAt(i * R.STEP).kind; rd[i] = k === 'desert' ? 1 : k === 'pyramid' ? 0.45 : k === 'canyon' || k === 'cliff' ? 0.12 : 0; rc[i] = k === 'city' || k === 'beach' ? 1 : 0; rr[i] = k === 'canyon' || k === 'cliff' ? 1 : k === 'pyramid' ? 0.35 : 0; const p = R.pos(i * R.STEP, -330); sea[i] = R.lakeDepth(p.x, p.z) > 0.5 ? 1 : 0; }
+  let a = 0, b = 0, e = 0; for (let j = -W; j <= W; j++) { const k = (j + n) % n; a += rd[k]; b += rc[k]; e += rr[k]; }
+  for (let i = 0; i < n; i++) { d[i] = a / (2 * W + 1); c[i] = b / (2 * W + 1); r[i] = e / (2 * W + 1); const o = (i - W + n) % n, q = (i + W + 1) % n; a += rd[q] - rd[o]; b += rc[q] - rc[o]; e += rr[q] - rr[o]; }
+  return { d, c, r, sea };
 })() : null;
 const PADS = []; // plana ytor under pyramiderna
+// Kanjonen: en djup ravin med röda klippväggar tvärs under vägen vid bron, ut mot havet till vänster
+export const CAN = OK ? (() => {
+  const s = R.CANYON_S, p = R.pos(s, 0), [tx, tz] = R.tangent(s);
+  return { s, x: p.x, z: p.z, tx, tz, nx: -tz, nz: tx, floor: R.WATER - 3.5, w0: 36, half: 128 };
+})() : null;
+// Klippkusten: hur mycket av ett branta stup ner mot havet som ska finnas vid varje vägpunkt (0–1, mjukt längs vägen).
+// Bara där havet verkligen finns på vänster sida en bit ut.
+const CLW = OK ? (() => {
+  const n = R.NS, a = new Float32Array(n), b = new Float32Array(n), P = new THREE.Vector3(), i0 = Math.floor(R.CLIFF[0] * n), i1 = Math.floor(R.CLIFF[1] * n);
+  for (let i = i0; i < i1; i++) { R.pos(i * R.STEP, -150, P); a[i] = R.lakeDepth(P.x, P.z) > 0.6 ? 1 : 0; }
+  const W = Math.round(250 / R.STEP); let sum = 0; for (let j = -W; j <= W; j++) sum += a[(j + n) % n];
+  for (let i = 0; i < n; i++) { b[i] = sum / (2 * W + 1); sum += a[(i + W + 1) % n] - a[(i - W + n) % n]; }
+  return b;
+})() : null;
+const CAN_PROF = [[0, 0], [12, 0.4], [26, 0.46], [40, 0.84], [60, 0.89], [70, 1]]; // avsatser i klippväggen (m från botten, andel av höjden)
+function canyonProf(dd) { if (dd <= 0) return 0; for (let k = 1; k < CAN_PROF.length; k++) { const [d1, v1] = CAN_PROF[k], [d0, v0] = CAN_PROF[k - 1]; if (dd < d1) { const t = (dd - d0) / (d1 - d0); return v0 + (v1 - v0) * t * t * (3 - 2 * t); } } return 1; }
+export function canyonCut(x, z) { // 0 = platå, 1 = kanjonens botten; .k och .w (bredd) för terrängen
+  const C = CAN, rx = x - C.x, rz = z - C.z, al = rx * C.nx + rz * C.nz; // längs kanjonen (+ = inåt land, − = mot havet)
+  if (al > 1300 || al < -1700) return 0;
+  const far = Math.max(0, Math.abs(al) - 450), wide = 1 + far / 600; // vidgas långt från vägen så att den grova terrängen räcker till
+  let ac = rx * C.tx + rz * C.tz - 70 * Math.sin(al / 380) * smooth(160, 700, Math.abs(al));
+  const nz = Math.abs(al) < 140 ? 0 : (fbm(x * 0.018, z * 0.018, 2) * 9 + fbm(x * 0.06, z * 0.06, 2) * 3) * smooth(140, 300, Math.abs(al));
+  const w = (C.w0 + 9 * Math.sin(al / 230) * smooth(140, 400, Math.abs(al))) * wide;
+  const dd = (Math.abs(ac) - w + nz) / wide;
+  return (1 - canyonProf(dd)) * (1 - smooth(950, 1250, al)); // inåt land grundas kanjonen upp och floden tar slut
+}
 function dunes(x, z) { // asymmetriska sanddyner: lång lovartsida, brant lä
   const w = fbm(x * 0.0009 + 7, z * 0.0009 - 3, 2) * 1.6;
   const u = (x * 0.82 + z * 0.57) / 290 + w, s = u - Math.floor(u);
@@ -66,8 +93,44 @@ export function terrainHeight(x, z, near) {
   const k = R.lakeDepth(x, z);
   if (k > 0) h = h + (R.WATER - 7 - h) * k;
   for (const p of PADS) { const dd = Math.hypot(x - p.x, z - p.z); if (dd < p.r1) h = p.h + (h - p.h) * smooth(p.r0, p.r1, dd); }
-  const w = smooth(FLAT, FLAT + 100, d);
-  return (road - 0.45) * (1 - w) + h * w;
+  let w = smooth(FLAT, FLAT + 100, d);
+  if (OK) { const cut = canyonCut(x, z); if (cut > 0) { const fl = CAN.floor; w = Math.max(w, cut * smooth(CAN.half + 40, CAN.half, Math.abs(nr.i * R.STEP - CAN.s))); h = Math.min(h, fl + (h - fl) * (1 - cut)); } }
+  let res = (road - 0.45) * (1 - w) + h * w;
+  // klippkusten: stupet börjar 11–29 m från vägen och går i avsatser ner till havsbotten
+  if (OK && nr.i >= 0 && CLW[nr.i] > 0) {
+    const off = (x - R.raw.PX[nr.i]) * -R.raw.TZ[nr.i] + (z - R.raw.PZ[nr.i]) * R.raw.TX[nr.i];
+    if (off < -8) {
+      const edge = 20 + 9 * fbm(x * 0.011, z * 0.011, 2), prof = canyonProf(Math.max(0, -off - edge) * 70 / 30), bot = R.WATER - 7;
+      res += (Math.min(res, bot + (road - 0.45 - bot) * (1 - prof)) - res) * CLW[nr.i];
+    }
+  }
+  return res;
+}
+
+// Ökenkustens markfärg och materialvikter (sand, gräs, sten, plattor) för en terrängpunkt
+const OKC = OK ? { sandA: new THREE.Color(0xe2c38f), sandB: new THREE.Color(0xd3a86f), sandC: new THREE.Color(0xc08a58), rockS: new THREE.Color(0xa06e48), lawn: new THREE.Color(0x6a9a3a), paving: new THREE.Color(0xcfc6b6), beach: new THREE.Color(0xf1e2bf), seabed: new THREE.Color(0xe6dcb4), sandRoad: new THREE.Color(0xc9ad83), sandRed: new THREE.Color(0xd49a6a),
+  strata: [0xb4522e, 0xcf7442, 0x9a4026, 0xe0a070, 0xc26238, 0x86391f, 0xd88a55].map(h => new THREE.Color(h)) } : null;
+const _sc = OK ? new THREE.Color() : null;
+function okVert(x, y, z, slope, dist, c, nz) {
+  const K = OKC, nr = R.nearest(x, z, 4), zi = nr.i >= 0 ? nr.i : 0, cw = ZW.c[zi], rw = ZW.r[zi];
+  const sideSea = nr.i >= 0 && ZW.sea[zi] && ((x - R.raw.PX[zi]) * -R.raw.TZ[zi] + (z - R.raw.PZ[zi]) * R.raw.TX[zi]) < 0;
+  const lk = R.LAKES[0];
+  c.copy(K.sandA).lerp(K.sandB, 0.5 + nz * 0.5).lerp(K.sandC, smooth(0.06, 0.3, slope) * 0.55).lerp(K.sandRed, rw * 0.55);
+  const dl = Math.hypot(x - lk.x, z - lk.z); c.lerp(K.lawn, smooth(620, 300, dl) * (0.75 + 0.25 * nz));
+  if (cw > 0.01 && !sideSea && dist > 9 && y > R.WATER + 2) { const pat = fbm(x * 0.02, z * 0.02, 2); c.lerp(pat > 0 ? K.lawn : K.paving, cw * 0.8 * smooth(650, 300, dist)); }
+  // röd sandsten i skikt i branterna (kanjonen, klippkusten och backen)
+  const cut = canyonCut(x, z), steep = smooth(0.3, 0.62, slope), red = Math.max(rw * smooth(0.22, 0.45, slope), cut > 0.01 ? smooth(0.12, 0.38, slope) : 0); // skikten bara i riktiga branter
+  c.lerp(K.rockS, steep * (1 - red));
+  if (red > 0) { const t = y * 0.11 + fbm(x * 0.008, z * 0.008, 2) * 1.6, j = Math.floor(t), f = t - j, L = K.strata.length; _sc.copy(K.strata[((j % L) + L) % L]).lerp(K.strata[(((j + 1) % L) + L) % L], smooth(0.75, 1, f)); c.lerp(_sc, red); }
+  if (sideSea && cw > 0.3) c.lerp(K.beach, 0.85);
+  if (y < R.WATER + 4 && red < 0.5) c.lerp(K.beach, smooth(R.WATER + 4, R.WATER + 1.5, y));
+  if (y < R.WATER - 0.3) c.lerp(K.seabed, smooth(R.WATER - 0.3, R.WATER - 5, y));
+  if (dist < 9) c.lerp(K.sandRoad, 0.6);
+  let wg = smooth(620, 300, dl), wp = 0;
+  if (cw > 0.01 && !sideSea && dist > 9 && y > R.WATER + 2) { const k = cw * smooth(650, 300, dist); if (fbm(x * 0.02, z * 0.02, 2) > 0) wg = Math.max(wg, k); else wp = k; }
+  if ((sideSea && cw > 0.3) || y < R.WATER + 4) { wg *= 0.2; wp *= 0.2; }
+  const wr = Math.max(smooth(0.35, 0.65, slope), red), k = 1 - wr; wg *= k; wp *= k;
+  return [Math.max(0, k - wg - wp), wg, wr, wp];
 }
 
 // ---------- hjälpare för geometri ----------
@@ -78,7 +141,7 @@ function colorize(geo, hex) {
 }
 function merge(list) { // [geometry, color, matrix?, materiallager?]
   const det = list.some(e => e[3] != null); // något lager: alla delar får detalj-uv (lager -1 = inget)
-  const parts = list.map(([g, col, m, lay]) => { let x = g.index ? g.toNonIndexed() : g.clone(); x.deleteAttribute('uv'); if (det) MT.boxUV(x, lay == null ? -1 : lay); if (m) x.applyMatrix4(m); colorize(x, col); return x; });
+  const parts = list.map(([g, col, m, lay]) => { let x = g.index ? g.toNonIndexed() : g.clone(); x.deleteAttribute('uv'); if (det) MT.boxUV(x, lay == null ? -1 : lay); if (m) x.applyMatrix4(m); if (col != null || !x.attributes.color) colorize(x, col ?? 0xffffff); return x; }); // färg null: behåll delens egna hörnfärger
   let n = 0; parts.forEach(p => n += p.attributes.position.count);
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), duv = det ? new Float32Array(n * 2) : null, dl = det ? new Float32Array(n) : null; let o = 0;
   for (const p of parts) { const c = p.attributes.position.count; pos.set(p.attributes.position.array, o * 3); nor.set(p.attributes.normal.array, o * 3); col.set(p.attributes.color.array, o * 3); if (det) { duv.set(p.attributes.duv.array, o * 2); dl.set(p.attributes.dlay.array, o); } o += c; }
@@ -154,7 +217,8 @@ function textTexture(lines, { w = 512, h = 128, bg = '#111', fg = '#fff', font =
   const L = [].concat(lines); L.forEach((t, i) => x.fillText(t, w / 2, h / 2 + (i - (L.length - 1) / 2) * (h / (L.length + 0.4))));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
-D.init({ THREE, R, MT, merge, M4, lambertVC, canvasTex, normalTex, textTexture, jitter, tfbm, tnoise, hash2, fbm, terrainHeight, ZW, get HQ() { return HQ; } });
+D.init({ THREE, R, MT, merge, M4, lambertVC, canvasTex, normalTex, textTexture, jitter, tfbm, tnoise, hash2, fbm, smooth, terrainHeight, ZW, get HQ() { return HQ; } });
+if (OK) LM.init({ THREE, R, MT, merge, BD, glassesGeo, CAN, fbm, smooth, terrainHeight, get HQ() { return HQ; } });
 
 // ---------- cyklist ----------
 const SKIN = 0xe0ac84;
@@ -587,7 +651,7 @@ export class World {
     const steps = [
       ['Terräng', () => this.buildTerrain()], ['Väg', () => this.buildRoad()], ['Sjöar', () => this.buildWater()],
       ['Skog', () => this.buildForest()], ['Byar', () => this.buildVillages()], ['Djur', () => this.buildAnimals()],
-      ['Publik och valv', () => this.buildSegments()], ...(OK ? [['Pyramider', () => D.pyramids(this)]] : []), ['Berg', () => this.buildFarMountains()], ['Båtar', () => this.buildBoats()], ['Gräs och blommor', () => this.buildGrass()], ['Snö', () => this.buildSnow()], ['Ljus och reflexer', () => { upgradeMats(this.scene); this.updateEnv(true); }], ['Optimerar', () => this.chunkInstances()],
+      ['Publik och valv', () => this.buildSegments()], ...(OK ? [['Pyramider', () => D.pyramids(this)], ['Kanjonbron och klipporna', () => LM.build(this)]] : []), ['Berg', () => this.buildFarMountains()], ['Båtar', () => this.buildBoats()], ['Gräs och blommor', () => this.buildGrass()], ['Snö', () => this.buildSnow()], ['Ljus och reflexer', () => { upgradeMats(this.scene); this.updateEnv(true); }], ['Optimerar', () => this.chunkInstances()],
     ];
     return steps.reduce((p, [name, fn], i) => p.then(() => new Promise(res => { onProgress(name, i / steps.length); setTimeout(() => { fn(); res(); }, 16); })), Promise.resolve());
   }
@@ -612,27 +676,7 @@ export class World {
     for (let i = 0; i < n; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i), slope = 1 - nor.getY(i);
       const nz = fbm(x * 0.004, z * 0.004, 3);
-      if (OK) { // sand, oasens grönska, stadens gräsmattor och stranden
-        const nr = R.nearest(x, z, 4), zi = nr.i >= 0 ? nr.i : 0, cw = ZW.c[zi];
-        const sideSea = nr.i >= 0 && ZW.sea[zi] && ((x - R.raw.PX[zi]) * -R.raw.TZ[zi] + (z - R.raw.PZ[zi]) * R.raw.TX[zi]) < 0;
-        c.copy(sandA).lerp(sandB, 0.5 + nz * 0.5).lerp(sandC, smooth(0.06, 0.3, slope) * 0.55);
-        const dl = Math.hypot(x - lk.x, z - lk.z); c.lerp(lawn, smooth(620, 300, dl) * (0.75 + 0.25 * nz));
-        if (cw > 0.01 && !sideSea && dist[i] > 9 && y > R.WATER + 2) { const pat = fbm(x * 0.02, z * 0.02, 2); c.lerp(pat > 0 ? lawn : paving, cw * 0.8 * smooth(650, 300, dist[i])); }
-        c.lerp(rockS, smooth(0.35, 0.65, slope));
-        if (sideSea && cw > 0.3) c.lerp(beach, 0.85);
-        if (y < R.WATER + 4) c.lerp(beach, smooth(R.WATER + 4, R.WATER + 1.5, y));
-        if (y < R.WATER - 0.3) c.lerp(seabed, smooth(R.WATER - 0.3, R.WATER - 5, y));
-        if (dist[i] < 9) c.lerp(sandRoad, 0.6);
-        col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-        { // materialvikter: sand, gräs, sten, plattor
-          let wg = smooth(620, 300, dl), wp = 0;
-          if (cw > 0.01 && !sideSea && dist[i] > 9 && y > R.WATER + 2) { const k = cw * smooth(650, 300, dist[i]); if (fbm(x * 0.02, z * 0.02, 2) > 0) wg = Math.max(wg, k); else wp = k; }
-          if ((sideSea && cw > 0.3) || y < R.WATER + 4) { wg *= 0.2; wp *= 0.2; }
-          const wr = smooth(0.35, 0.65, slope), k = 1 - wr; wg *= k; wp *= k;
-          sp.set([Math.max(0, k - wg - wp), wg, wr, wp], i * 4);
-        }
-        continue;
-      }
+      if (OK) { const w4 = okVert(x, y, z, slope, dist[i], c, nz); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; sp.set(w4, i * 4); continue; }
       c.copy(grass).lerp(grass2, 0.5 + nz * 0.5);
       const nr = R.nearest(x, z, 4); const zone = nr.i >= 0 ? R.zoneAt(nr.i * R.STEP).kind : 'forest';
       if (zone === 'forest' || zone === 'lake') c.lerp(forest, 0.55 * smooth(15, 60, dist[i]));
@@ -673,6 +717,65 @@ export class World {
     } else tm = new THREE.MeshLambertMaterial({ vertexColors: true });
     const m = new THREE.Mesh(geo, tm); m.userData.keepMat = true;
     m.receiveShadow = true; this.scene.add(m); this.terrain = m;
+    if (OK) this.buildDetailTerrain(geo, tm);
+  }
+
+  // Ökenkusten: finare terräng där den grova inte räcker till (kanjonen och klippkusten).
+  // Den grova terrängen sänks under de fina bitarna så att de inte krockar.
+  buildDetailTerrain(coarse, tm) {
+    const C = CAN, cl = R.CLIFF, s0 = C.s - 700, s1 = cl[1] * R.L, P = V(); // kustbiten börjar där havet börjar, före bron
+    // kanjonen: rak ram vid bron, v längs kanjonen, u tvärs över. Kolumnerna följer kanjonens slingor och ligger
+    // tätt i klippväggarna (där avsatserna är) och glest på platån, så att väggarna blir skarpa utan trappsteg.
+    const wideAt = v => 1 + Math.max(0, Math.abs(v) - 450) / 600, Uc = v => 115 * wideAt(v) + 100;
+    const mid = v => 70 * Math.sin(v / 380) * smooth(160, 700, Math.abs(v));
+    const vs = []; for (let v = -1300; v <= 1300; v += 5 * Math.min(2.6, Math.max(1, wideAt(v) ** 0.7))) vs.push(v);
+    const DD = [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5, 12, 14, 17, 20, 23, 26, 27.5, 29, 30.5, 32, 33.5, 35, 36.5, 38, 40, 42, 45, 48, 51, 54, 57, 60, 61.5, 63, 64.5, 66, 67.5, 69, 70.5, 73];
+    const FLOOR = [0.82, 0.55, 0.25], NP = 9;
+    const acsAt = v => { // avstånd från kanjonens mitt, ena sidan (utan 0)
+      const wd = wideAt(v), w = (C.w0 + 9 * Math.sin(v / 230) * smooth(140, 400, Math.abs(v))) * wd, U = Uc(v), A = w + 73 * wd, out = [];
+      for (const f of FLOOR.slice().reverse()) out.push(w * (1 - f));
+      for (const d of DD) out.push(w + d * wd);
+      for (let k = 1; k <= NP; k++) out.push(A + (U - A) * (k / NP) ** 1.6);
+      return out;
+    };
+    const NU = acsAt(0).length * 2 + 1, cliffA = Math.round((s1 - s0) / 4.5) + 1;
+    const OFFS = []; for (let o = -340; o < -72; o += 9) OFFS.push(o); for (let o = -72; o <= -9; o += 2.25) OFFS.push(o); for (let o = -6; o <= 30; o += 3) OFFS.push(o); // ända in under vägen och lite på andra sidan
+    const rowU = vs.map(v => { const a = acsAt(v), m = mid(v); return [...a.slice().reverse().map(x => m - x), m, ...a.map(x => m + x)]; });
+    const strips = [
+      { na: vs.length, nb: NU, pt: (a, b, o) => { const v = vs[a], u = rowU[a][b]; return o.set(C.x + C.tx * u + C.nx * v, 0, C.z + C.tz * u + C.nz * v); } },
+      { na: cliffA, nb: OFFS.length, pt: (a, b, o) => R.pos(s0 + a * 4.5, OFFS[b], o), skip: true }, // klippkusten (följer vägen, havssidan): tätt vid stupet
+    ];
+    // sänk grova punkter som ligger helt inne i en fin bit
+    const inCan = (x, z, M) => { const rx = x - C.x, rz = z - C.z, u = rx * C.tx + rz * C.tz, v = rx * C.nx + rz * C.nz; return v > vs[0] + M && v < vs[vs.length - 1] - M && Math.abs(u - mid(v)) < Uc(v) - M; };
+    const p = coarse.attributes.position, M = 34;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i);
+      let inside = inCan(x, z, M);
+      if (!inside) { const nr = R.nearest(x, z, 4); if (nr.i >= 0) { const sN = nr.i * R.STEP, off = (x - R.raw.PX[nr.i]) * -R.raw.TZ[nr.i] + (z - R.raw.PZ[nr.i]) * R.raw.TX[nr.i]; inside = sN > s0 + 42 && sN < s1 - 42 && off < -12 && off > -298; } } // en grov ruta (30 m) med en sänkt hörna ska ligga helt under den fina biten
+      if (inside) p.setY(i, p.getY(i) - 45);
+    }
+    p.needsUpdate = true; coarse.computeVertexNormals();
+    for (const st of strips) {
+      const { na, nb } = st, n = na * nb;
+      const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), sp = new Float32Array(n * 4), idx = [], c = new THREE.Color();
+      const cov = st.skip ? new Uint8Array(n) : null; // kustbiten hoppar över det som kanjonbiten redan täcker
+      for (let a = 0; a < na; a++) for (let b = 0; b < nb; b++) {
+        st.pt(a, b, P); const k = a * nb + b;
+        pos[k * 3] = P.x; pos[k * 3 + 1] = terrainHeight(P.x, P.z) + 0.25; pos[k * 3 + 2] = P.z;
+        if (cov) cov[k] = inCan(P.x, P.z, 2) ? 1 : 0;
+      }
+      for (let a = 0; a < na - 1; a++) for (let b = 0; b < nb - 1; b++) { const k = a * nb + b; if (cov && cov[k] && cov[k + 1] && cov[k + nb] && cov[k + nb + 1]) continue; idx.push(k, k + 1, k + nb, k + 1, k + nb + 1, k + nb); }
+      // framsidan uppåt oavsett hur ramen är vänd
+      { const A = new THREE.Vector3(pos[0], 0, pos[2]), B = new THREE.Vector3(pos[3], 0, pos[5]), Cc = new THREE.Vector3(pos[nb * 3], 0, pos[nb * 3 + 2]); if (B.sub(A).cross(Cc.sub(A)).y < 0) for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const nor = g.attributes.normal;
+      for (let k = 0; k < n; k++) {
+        const x = pos[k * 3], y = pos[k * 3 + 1] - 0.25, z = pos[k * 3 + 2], nr = R.nearest(x, z, 4);
+        const w4 = okVert(x, y, z, 1 - nor.getY(k), nr.d, c, fbm(x * 0.004, z * 0.004, 3)); col.set([c.r, c.g, c.b], k * 3); sp.set(w4, k * 4);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('dsp', new THREE.BufferAttribute(sp, 4));
+      const m = new THREE.Mesh(g, tm); m.receiveShadow = true; m.userData.keepMat = true; this.scene.add(m);
+    }
   }
 
   buildRoad() {
@@ -689,8 +792,10 @@ export class World {
       x.strokeStyle = 'rgba(18,18,20,0.55)'; x.lineWidth = Math.max(1, w / 400);
       for (let i = 0; i < 7; i++) { let px = rr() * w, py = rr() * h; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 8; k++) { px += (rr() - 0.5) * w * 0.08; py += rr() * h * 0.02; x.lineTo(px, py); } x.stroke(); }
       // linjer (lite slitna)
-      const line = (x0, lw, y0, y1) => { x.fillStyle = '#e8e8df'; x.fillRect(x0, y0, lw, y1 - y0); x.fillStyle = 'rgba(70,70,74,0.5)'; for (let i = 0; i < (y1 - y0) / 3; i++) x.fillRect(x0 + rr() * lw, y0 + rr() * (y1 - y0), 1 + rr() * 2, 1 + rr() * 3); };
-      line(w * 0.055, w * 0.028, 0, h); line(w * 0.917, w * 0.028, 0, h); line(w * 0.486, w * 0.03, 0, h / 3);
+      const line = (x0, lw, y0, y1, col = '#e8e8df') => { x.fillStyle = col; x.fillRect(x0, y0, lw, y1 - y0); x.fillStyle = 'rgba(70,70,74,0.5)'; for (let i = 0; i < (y1 - y0) / 3; i++) x.fillRect(x0 + rr() * lw, y0 + rr() * (y1 - y0), 1 + rr() * 2, 1 + rr() * 3); };
+      line(w * 0.055, w * 0.028, 0, h); line(w * 0.917, w * 0.028, 0, h);
+      if (OK) { line(w * 0.468, w * 0.024, 0, h, '#e8b628'); line(w * 0.508, w * 0.024, 0, h, '#e8b628'); } // dubbla gula mittlinjer
+      else line(w * 0.486, w * 0.03, 0, h / 3);
     });
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     const roadNormal = HQ ? normalTex(256, 1024, (xx, y) => hash2(xx, y) * 0.6 + tnoise(xx / 6, y / 6, 256 / 6 | 0) * 0.4, 1.6) : null;
@@ -716,6 +821,7 @@ export class World {
     // km-stolpar
     const postG = new THREE.CylinderGeometry(0.05, 0.05, 1.3, 6), postM = new THREE.MeshLambertMaterial({ color: 0xffffff });
     for (let km = 1; km * 1000 < R.L; km++) {
+      if (OK && Math.abs(km * 1000 - CAN.s) < CAN.half + 12) continue; // inte mitt på bron
       const p = R.pos(km * 1000, 6.2);
       const post = new THREE.Mesh(postG, postM); post.position.copy(p); post.position.y += 0.65; this.scene.add(post);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(km + ' km', { w: 256, h: 128, bg: '#1d5fbf', font: 'bold 70px system-ui', border: '#fff' }) }));
@@ -867,8 +973,9 @@ export class World {
       const pts = [], fl = [];
       for (let s = c0; s < Math.min(R.L, c0 + CH); s += 1 / per) {
         const z = R.zoneAt(s).kind; if (z === 'village' && rnd() < 0.5) continue;
-        const dry = OK && (z === 'desert' || z === 'pyramid'), town = OK && (z === 'city' || z === 'beach');
-        if (dry && rnd() < 0.8) continue;
+        const dry = OK && (z === 'desert' || z === 'pyramid' || z === 'canyon' || z === 'cliff'), town = OK && (z === 'city' || z === 'beach');
+        if (OK && Math.abs(s - CAN.s) < CAN.half + 30) continue; // inget gräs i luften bredvid bron
+        if (dry && rnd() < (z === 'canyon' || z === 'cliff' ? 0.9 : 0.8)) continue;
         for (const side of [-1, 1]) {
           const seaSide = OK && side < 0 && ZW.sea[Math.floor(s / R.STEP) % R.NS];
           if (seaSide && rnd() < 0.75) continue;
@@ -1244,7 +1351,7 @@ export class World {
     const cam = this.camera, portrait = cam.aspect < 1;
     const back = portrait ? 7.5 : 6.2, upY = portrait ? 2.9 : 2.3;
     let cp, look;
-    if (this.orbit) { // garderoben: kameran går runt din åkare
+    if (this.orbit) { // garderoben och garaget: kameran runt din åkare
       const o = this.orbit, pp = player.obj.position; // står still; du vrider själv genom att dra (app.js)
       const fw = R.tangent(player.s), ang = Math.atan2(fw[0], fw[1]) + o.a;
       const rr = portrait ? o.r * 1.4 : o.r; cp = new THREE.Vector3(pp.x + Math.sin(ang) * rr, pp.y + o.h, pp.z + Math.cos(ang) * rr); look = pp.clone(); look.y += 0.85;

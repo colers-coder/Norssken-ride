@@ -15,7 +15,7 @@ export const ROUTES = {
   fjall: { name: 'Fjällsjörundan', desc: '19,5 km: by, sjöar, skog och klättringen Vargberget.', geom: 'fjall', night: false },
   natt: { name: 'Norrskensnatten', desc: 'Fjällsjörundan i natt med norrsken från start.', geom: 'fjall', night: true },
   kust: { name: 'Kustvägen', desc: '≈32 km platt och snabb längs havet. Bra för Ironman-tempo och långpass.', geom: 'kust', night: false },
-  oken: { name: 'Ökenkusten', desc: '≈29 km: sanddyner, en oas, klättringen upp till pyramiderna och strandboulevarden i Palmstaden.', geom: 'oken', night: false },
+  oken: { name: 'Ökenkusten', desc: '29 km: sanddyner, oasen, Faraos backe upp till pyramiderna, kanjonbron, röda klippkusten, stranden och Palmstaden.', geom: 'oken', night: false },
   neon: { name: 'Neonnatten', desc: 'Ökenkusten på natten: stjärnhimmel, månsken och neonljus i Palmstaden.', geom: 'oken', night: true },
 };
 let rid = 'fjall'; try { rid = localStorage.getItem('nr_route') || 'fjall'; } catch (e) { }
@@ -62,10 +62,15 @@ const KN_KUST = [
   [0, 18], [0.05, 19], [0.1, 24], [0.14, 20], [0.2, 17], [0.26, 18], [0.32, 22], [0.37, 19], [0.42, 26], [0.45, 45], [0.48, 68], [0.5, 80],
   [0.53, 58], [0.58, 30], [0.64, 24], [0.7, 30], [0.76, 22], [0.82, 26], [0.88, 20], [0.94, 19],
 ];
+// Ökenkusten efter deras banskiss (km på varvet): dyner 0–6, oas 6–9, Faraos backe 9–13 (topp ca 240 m),
+// kanjonen med bron 13–16, klippkusten 16–20, stranden 20–23, staden 23–27, strandpromenaden 27–29.
+const OKM = 29.1;
 const KN_OKEN = [
-  [0, 17], [0.04, 17], [0.08, 19], [0.12, 26], [0.16, 22], [0.2, 31], [0.24, 27], [0.28, 36], [0.32, 30], [0.36, 26], [0.4, 21], [0.43, 22],
-  [0.455, 30], [0.48, 58], [0.505, 90], [0.53, 112], [0.55, 118], [0.58, 116], [0.61, 92], [0.64, 60], [0.67, 32], [0.7, 18], [0.76, 17], [0.82, 18], [0.88, 17], [0.94, 17],
-];
+  [0, 17], [0.4, 17], [1.5, 22], [2.6, 30], [3.5, 24], [4.4, 33], [5.2, 27], [6, 22], [7, 20], [7.9, 21], [8.5, 20], [9, 24],
+  [9.6, 45], [10.3, 85], [11.05, 125], [11.8, 165], [12.5, 210], [13.05, 240], [13.4, 242], [13.8, 222], [14.2, 196], [14.45, 186],
+  [14.75, 184], [15.05, 180], [15.5, 150], [15.9, 110], [16.3, 82], [16.9, 64], [17.5, 78], [18.2, 58], [18.9, 70], [19.6, 48], [20.1, 32], [20.7, 18],
+  [21.5, 16.5], [23.3, 17], [26.2, 17], [28, 17],
+].map(([k, h]) => [k / OKM, h]);
 const KN = GEOM === 'kust' ? KN_KUST : GEOM === 'oken' ? KN_OKEN : KN_FJALL;
 const ELEV = new Float32Array(NS);
 {
@@ -105,13 +110,16 @@ export function tangent(s) { const [a] = idx(s); return [TX[a], TZ[a]]; }
 export const raw = { PX, PZ, TX, TZ, ELEV };
 
 // ---- zoner, sjöar och segment ----
+const km = k => k / OKM; // andel av varvet för en km-punkt på Ökenkustens skiss
 export const ZONES = GEOM === 'oken' ? [
-  { name: 'Palmstaden', kind: 'city', a: 0.88, b: 0.07 },
-  { name: 'Sanddynerna', kind: 'desert', a: 0.07, b: 0.37 },
-  { name: 'Oasen', kind: 'oasis', a: 0.37, b: 0.45 },
-  { name: 'Pyramiderna', kind: 'pyramid', a: 0.45, b: 0.62 },
-  { name: 'Ökenvägen', kind: 'desert', a: 0.62, b: 0.69 },
-  { name: 'Strandboulevarden', kind: 'beach', a: 0.69, b: 0.88 },
+  { name: 'Strandpromenaden', kind: 'city', a: km(27), b: km(0.45) },
+  { name: 'Sanddynerna', kind: 'desert', a: km(0.45), b: km(6) },
+  { name: 'Oasen', kind: 'oasis', a: km(6), b: km(9) },
+  { name: 'Faraos backe', kind: 'pyramid', a: km(9), b: km(13.6) },
+  { name: 'Kanjonen', kind: 'canyon', a: km(13.6), b: km(16.1) },
+  { name: 'Klippkusten', kind: 'cliff', a: km(16.1), b: km(20.2) },
+  { name: 'Stranden', kind: 'beach', a: km(20.2), b: km(23) },
+  { name: 'Palmstaden', kind: 'city', a: km(23), b: km(27) },
 ] : GEOM === 'kust' ? [
   { name: 'Hamnbyn', kind: 'village', a: 0.96, b: 0.06 },
   { name: 'Strandvägen', kind: 'lake', a: 0.06, b: 0.38 },
@@ -132,9 +140,9 @@ export function zoneAt(s) {
 }
 // ordning: [spurt, tempo, klättring]
 export const SEGMENTS = GEOM === 'oken' ? [
-  { id: 'oken_spurt', name: 'Neonspurten', kind: 'sprint', a: 0.915 * L, b: 0.932 * L, color: '#ff4fd8', icon: '⚡' },
-  { id: 'oken_tt', name: 'Strandboulevarden', kind: 'tt', a: 0.70 * L, b: 0.86 * L, color: '#3ff2e0', icon: '⏱' },
-  { id: 'oken_klatt', name: 'Faraos backe', kind: 'climb', a: 0.445 * L, b: 0.552 * L, color: '#ffb02e', icon: '⛰' },
+  { id: 'oken_spurt', name: 'Neonspurten', kind: 'sprint', a: km(25.6) * L, b: km(26.1) * L, color: '#ff4fd8', icon: '⚡' },
+  { id: 'oken_tt', name: 'Klippkusten', kind: 'tt', a: km(16.3) * L, b: km(21.3) * L, color: '#3ff2e0', icon: '⏱' },
+  { id: 'oken_klatt', name: 'Faraos backe', kind: 'climb', a: km(9) * L, b: km(13.3) * L, color: '#ffb02e', icon: '⛰' },
 ] : GEOM === 'kust' ? [
   { id: 'kust_spurt', name: 'Hamnspurten', kind: 'sprint', a: 0.025 * L, b: 0.037 * L, color: '#3ddc84', icon: '⚡' },
   { id: 'kust_tt', name: 'Strand-TT 10 km', kind: 'tt', a: 0.07 * L, b: 0.07 * L + 10000, color: '#4fa8ff', icon: '⏱' },
@@ -146,7 +154,7 @@ export const SEGMENTS = GEOM === 'oken' ? [
 ];
 // sjöar: centrum längs vägen (andel), sidoförskjutning (m, + = höger), halvaxlar längs/tvärs
 export const LAKES = GEOM === 'oken' ? [
-  { f: 0.41, off: 140, ra: 230, rb: 110 },
+  { f: km(7.4), off: 140, ra: 230, rb: 110 },
 ] : GEOM === 'kust' ? [
   { f: 0.75, off: 650, ra: 600, rb: 300 },
 ] : [
@@ -155,8 +163,11 @@ export const LAKES = GEOM === 'oken' ? [
   { f: 0.865, off: 380, ra: 650, rb: 260 },
 ];
 // djur och händelser (andel av varvet, sidoförskjutning)
-export const MOOSE = GEOM === 'oken' ? [{ f: 0.2, off: 30 }, { f: 0.31, off: -34 }, { f: 0.65, off: 28 }] : GEOM === 'kust' ? [{ f: 0.45, off: 16 }, { f: 0.57, off: -18 }] : [{ f: 0.385, off: 15 }, { f: 0.685, off: -17 }, { f: 0.79, off: 22 }];
+export const MOOSE = GEOM === 'oken' ? [{ f: km(2.2), off: 30 }, { f: km(4.6), off: -34 }, { f: km(8.6), off: 28 }] : GEOM === 'kust' ? [{ f: 0.45, off: 16 }, { f: 0.57, off: -18 }] : [{ f: 0.385, off: 15 }, { f: 0.685, off: -17 }, { f: 0.79, off: 22 }];
 export const COWS = GEOM === 'kust' ? [0.62, 0.92] : GEOM === 'oken' ? null : [0.77, 0.94];
+// Ökenkusten: kanjonbron (vägens s) och klippkusten där havet möter branta klippor
+export const CANYON_S = GEOM === 'oken' ? km(14.6) * L : -1;
+export const CLIFF = GEOM === 'oken' ? [km(14.9), km(20.25)] : null;
 export const PB_PREFIX = GEOM === 'fjall' ? '' : GEOM + ':';
 for (const lk of LAKES) {
   const s = lk.f * L; const p = pos(s, lk.off); const [tx, tz] = tangent(s);
@@ -169,8 +180,13 @@ const SEA = HAS_SEA ? (() => {
   const ang = (x, z) => ((Math.atan2(z - cz, x - cx) / (Math.PI * 2)) % 1 + 1) % 1;
   for (let i = 0; i < NS; i++) { const b = Math.floor(ang(PX[i], PZ[i]) * NB) % NB; rad[b] = Math.max(rad[b], Math.hypot(PX[i] - cx, PZ[i] - cz)); }
   for (let pass = 0; pass < 3; pass++) for (let b = 0; b < NB; b++) if (!rad[b]) rad[b] = Math.max(rad[(b + 1) % NB], rad[(b - 1 + NB) % NB]);
-  const [f0, f1] = GEOM === 'oken' ? [0.68, 0.97] : [0.06, 0.38]; const i0 = Math.floor(f0 * NS), i1 = Math.floor(f1 * NS);
-  return { cx, cz, NB, rad, ang, a0: ang(PX[i0], PZ[i0]), a1: ang(PX[i1], PZ[i1]) };
+  // Ökenkusten: havet börjar före bron så att floden mynnar i det
+  const [f0, f1] = GEOM === 'oken' ? [km(13.9), km(28.9)] : [0.06, 0.38]; const i0 = Math.floor(f0 * NS), i1 = Math.floor(f1 * NS);
+  // klippkusten: havet börjar tätt intill vägen (brant stup) i stället för en lång strand
+  const sharp = new Float32Array(NB);
+  if (CLIFF) { for (let i = Math.floor(CLIFF[0] * NS); i < Math.floor(CLIFF[1] * NS); i++) sharp[Math.floor(ang(PX[i], PZ[i]) * NB) % NB] = 1;
+    for (let pass = 0; pass < 4; pass++) { const t = sharp.slice(); for (let b = 0; b < NB; b++) sharp[b] = (t[(b + NB - 1) % NB] + t[b] * 2 + t[(b + 1) % NB]) / 4; } }
+  return { cx, cz, NB, rad, ang, sharp, a0: ang(PX[i0], PZ[i0]), a1: ang(PX[i1], PZ[i1]) };
 })() : null;
 function seaDepth(x, z) {
   const S = SEA, a = S.ang(x, z);
@@ -178,8 +194,11 @@ function seaDepth(x, z) {
   if (rel > span + 0.08 && rel < 1 - 0.08) return 0;
   const edge = rel <= span ? Math.min(rel, span - rel) : -Math.min(rel - span, 1 - rel);
   const w = smooth(-0.04, 0.03, edge);
-  const r = Math.hypot(x - S.cx, z - S.cz), rr = S.rad[Math.floor(a * S.NB) % S.NB];
-  return w * smooth(rr + 50, rr + 300, r);
+  // mjuk övergång mellan vinkelfacken (annars blir kustlinjen tandad)
+  const fb = a * S.NB - 0.5, b0 = ((Math.floor(fb) % S.NB) + S.NB) % S.NB, b1 = (b0 + 1) % S.NB, t = fb - Math.floor(fb);
+  const r = Math.hypot(x - S.cx, z - S.cz), rr = S.rad[b0] + (S.rad[b1] - S.rad[b0]) * t;
+  const sh = S.sharp[b0] + (S.sharp[b1] - S.sharp[b0]) * t;
+  return w * smooth(rr + 50 - 18 * sh, rr + 300 - 225 * sh, r);
 }
 export function lakeDepth(x, z) { // 0 utanför, 1 mitt i
   let k = SEA ? seaDepth(x, z) : 0;
