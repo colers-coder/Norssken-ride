@@ -12,32 +12,14 @@
 html,body{margin:0;height:100%;background:var(--bg);color:#eef4ff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
 body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 canvas#world{position:fixed;inset:0;width:100%;height:100%;display:block}
-.hud{position:fixed;left:0;right:0;top:0;display:flex;gap:8px;justify-content:center;padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left));pointer-events:none;flex-wrap:wrap}
-.tile{background:var(--pn);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:6px 14px;min-width:104px;text-align:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-.tile .v{font-size:32px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
-.tile .l{font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.7}
-.tile.big .v{font-size:50px;color:var(--cy);text-shadow:0 0 18px rgba(63,242,224,.5)}
-.tile .s{font-size:12px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#target{color:var(--yl)}
 .hidden{display:none!important}
-#chips{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(max(10px,env(safe-area-inset-top)) + 92px);display:flex;flex-direction:column;gap:6px;pointer-events:none}
 .chip{background:var(--pn);border-radius:999px;padding:4px 11px;font-size:12px;display:flex;gap:6px;align-items:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .dot{width:9px;height:9px;border-radius:50%;background:#777;flex:none}
 .dot.ok{background:var(--gr);box-shadow:0 0 8px var(--gr)} .dot.warn{background:var(--yl);animation:bl 1s infinite} .dot.bad{background:#ff5a5a}
 @keyframes bl{50%{opacity:.3}}
-#riders{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(max(10px,env(safe-area-inset-top)) + 160px);background:var(--pn);border-radius:12px;padding:6px 10px;font-size:12px;min-width:170px;pointer-events:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-#riders div{display:flex;justify-content:space-between;gap:10px;padding:2px 0;font-variant-numeric:tabular-nums}
-#riders .me{color:var(--cy);font-weight:700}
-#seg{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 92px);background:var(--pn);border-radius:12px;padding:7px 14px;min-width:260px;text-align:center;pointer-events:none;border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-#seg b{font-size:15px} #seg .bar{height:5px;background:rgba(255,255,255,.15);border-radius:3px;margin-top:5px;overflow:hidden} #seg .bar i{display:block;height:100%;width:0;background:currentColor}
-#seg small{opacity:.85;font-variant-numeric:tabular-nums}
-#bottom{position:fixed;left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));pointer-events:none}
-#wkbar,#profile{width:100%;display:block;background:var(--pn);border-radius:12px;border:1px solid rgba(255,255,255,.1)}
-#wkbar{height:64px;margin-bottom:6px;display:none} #profile{height:44px}
-#msg{position:fixed;top:38%;left:50%;transform:translate(-50%,-50%);font-size:36px;font-weight:900;text-align:center;text-shadow:0 2px 18px rgba(0,0,0,.8),0 0 30px var(--mg);pointer-events:none;opacity:0;transition:opacity .4s;width:min(90vw,800px)}
-#ctrl{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 92px);display:flex;flex-direction:column;gap:7px}
-#fuel{position:fixed;left:50%;transform:translateX(-50%);top:52%;font-size:18px;padding:12px 18px;border-radius:14px;background:linear-gradient(90deg,#ff9a3c,#ff4fd8);border:none;font-weight:800;box-shadow:0 8px 30px rgba(0,0,0,.4)}
-#wait{position:fixed;left:50%;top:60%;transform:translateX(-50%);background:rgba(120,20,20,.85);padding:10px 16px;border-radius:12px;font-weight:700;text-align:center}
+#msg{position:fixed;z-index:5;top:38%;left:50%;transform:translate(-50%,-50%);font-size:36px;font-weight:900;text-align:center;text-shadow:0 2px 18px rgba(0,0,0,.8),0 0 30px var(--mg);pointer-events:none;opacity:0;transition:opacity .4s;width:min(90vw,800px)}
+#fuel{position:fixed;z-index:5;left:50%;transform:translateX(-50%);top:52%;font-size:18px;padding:12px 18px;border-radius:14px;background:linear-gradient(90deg,#ff9a3c,#ff4fd8);border:none;font-weight:800;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#wait{position:fixed;z-index:5;left:50%;top:60%;transform:translateX(-50%);background:rgba(120,20,20,.85);padding:10px 16px;border-radius:12px;font-weight:700;text-align:center}
 button{font:inherit;cursor:pointer;border:1px solid rgba(63,242,224,.5);background:rgba(10,20,50,.85);color:#eef4ff;border-radius:10px;padding:9px 14px}
 button:hover{background:rgba(63,242,224,.18)}
 button.pri{background:linear-gradient(90deg,#14c7b8,#c03cff);border:none;font-weight:700}
@@ -87,27 +69,85 @@ input[type=number]{width:84px}
 #today .wk{border-color:var(--cy);margin-bottom:10px;background:linear-gradient(90deg,rgba(63,242,224,.12),rgba(192,60,255,.1))}
 #strava input{font:inherit;background:#050a20;color:#fff;border:1px solid #334;border-radius:8px;padding:7px;width:min(100%,260px)} .wk b{display:block;margin-bottom:4px} .wk small{opacity:.75} .wk canvas{width:100%;height:34px;margin-top:6px}
 table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
-#simbox{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:calc(max(10px,env(safe-area-inset-bottom)) + 130px);background:var(--pn);padding:8px 10px;border-radius:12px;font-size:13px}
 #loader{position:fixed;inset:0;z-index:20;background:#060a1a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 #loader .bar{width:240px;height:6px;background:#1a2244;border-radius:3px;overflow:hidden} #loader .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--mg));transition:width .2s}
 #dbg{font-family:ui-monospace,monospace;font-size:11px;opacity:.75;white-space:pre-wrap;margin-top:8px}
+/* ---------- åkvyn: paneler i NORRSKEN-stil ---------- */
+.pnl{position:fixed;z-index:3;background:linear-gradient(165deg,rgba(8,15,38,.8),rgba(22,10,46,.72));border:1px solid rgba(130,200,255,.16);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.35);backdrop-filter:blur(10px) saturate(1.25);-webkit-backdrop-filter:blur(10px) saturate(1.25);overflow:hidden;font-variant-numeric:tabular-nums;pointer-events:none}
+.pnl::before{content:'';position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,var(--cy),#8f7bff,var(--mg));opacity:.9}
+.pnl small{color:#9fb4d8}
+.lbl{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#9fb4d8}
+/* mitten: hastighet, sträcka, höjd, tid + watt, puls, kadens */
+#dash{top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(560px,46vw);padding:8px 12px 7px}
+.dtop{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center}
+.dtop div{display:flex;flex-direction:column;line-height:1}
+.dtop b{font-size:clamp(17px,2vw,25px);font-weight:800}
+.dtop small{font-size:10px;letter-spacing:.1em;text-transform:uppercase;margin-top:3px}
+.dprog{height:5px;border-radius:3px;background:rgba(255,255,255,.1);margin:7px 0 8px;overflow:hidden}
+.dprog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--mg));box-shadow:0 0 10px var(--cy);transition:width .3s linear}
+.dmain{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+#tgtBox{--tc:#3ff2e0;min-width:96px;padding:6px 10px;border-radius:11px;text-align:center;line-height:1.05;background:linear-gradient(160deg,color-mix(in srgb,var(--tc) 85%,#fff),color-mix(in srgb,var(--tc) 70%,#000));color:#061024;box-shadow:0 0 18px color-mix(in srgb,var(--tc) 45%,transparent)}
+#tgtBox small{display:block;color:rgba(6,16,36,.8);font-size:11px;font-weight:700;letter-spacing:.04em}
+#tgtBox b{display:block;font-size:clamp(20px,2.3vw,28px);font-weight:900;white-space:nowrap}
+.dpw{display:flex;align-items:baseline;justify-content:center;gap:4px;flex-wrap:wrap;line-height:.9}
+#pw{font-size:clamp(46px,6.2vw,80px);font-weight:900;letter-spacing:-.02em;text-shadow:0 0 22px rgba(63,242,224,.35)}
+.dpw span{font-size:18px;font-weight:800;opacity:.8}
+.dpw small{flex-basis:100%;text-align:center;font-size:12px;margin-top:3px}
+.dside{display:grid;grid-template-columns:auto auto;align-items:baseline;column-gap:5px;row-gap:0;text-align:right;line-height:1}
+.dside b{font-size:clamp(22px,2.6vw,32px);font-weight:800}
+.dside span{font-size:12px;opacity:.85;text-align:left}
+.dside small{grid-column:1/3;font-size:10px;margin:2px 0 5px;letter-spacing:.06em}
+.heart{color:#ff4f6d;font-size:18px!important;opacity:1!important;display:inline-block}
+.heart.beat{animation:beat var(--hb,1s) infinite}
+@keyframes beat{0%,100%{transform:scale(1)}12%{transform:scale(1.28)}26%{transform:scale(.95)}40%{transform:scale(1.12)}}
+.dsub{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:12px;color:#c9d6f2;margin-top:6px;min-height:15px}
+.dsub span:empty{display:none}
+/* vänster: passets steg / segment och dina siffror */
+#left{top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));width:min(250px,21vw);padding:10px 10px 8px}
+.lhead b{display:block;font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lbar{height:4px;background:rgba(255,255,255,.1);border-radius:2px;margin:6px 0 4px;overflow:hidden}.lbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--mg))}
+.lhead small{font-size:12px}
+#steps{margin-top:8px;display:flex;flex-direction:column;gap:3px}
+.sr{--zc:#3ff2e0;position:relative;display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 8px;border-radius:7px;font-size:12.5px;background:linear-gradient(90deg,color-mix(in srgb,var(--zc) 30%,transparent),rgba(255,255,255,.03));border-left:3px solid var(--zc);overflow:hidden;white-space:nowrap}
+.sr b{font-weight:800}
+.sr.done{opacity:.4}.sr.done span::before{content:'✓ '}
+.sr.cur{padding:7px 9px;font-size:15px;background:linear-gradient(90deg,color-mix(in srgb,var(--zc) 55%,transparent),color-mix(in srgb,var(--zc) 18%,transparent));box-shadow:0 0 16px color-mix(in srgb,var(--zc) 35%,transparent);flex-wrap:wrap}
+.sr.cur em{flex-basis:100%;font-style:normal;font-size:11px;color:#e8f0ff;opacity:.85}
+.sr .fill{position:absolute;left:0;bottom:0;height:3px;background:#fff;opacity:.75}
+.sr.more{justify-content:center;opacity:.6;border-left-color:transparent;background:none}
+#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 4px;margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.08);text-align:center}
+#stats div{display:flex;flex-direction:column;line-height:1.05}
+#stats b{font-size:16px;font-weight:800}#stats small{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase}
+/* höger: karta och åkare nära dig */
+#mapbox{top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));width:min(270px,22vw);aspect-ratio:4/3;padding:0;pointer-events:auto;cursor:pointer}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block}
+#grade{position:absolute;top:8px;right:8px;padding:3px 9px;border-radius:9px;font-size:clamp(15px,1.6vw,20px);font-weight:900;background:rgba(6,12,30,.75);border:1px solid rgba(255,255,255,.18)}
+#mapLbl{position:absolute;left:8px;bottom:6px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#9fb4d8}
+#riders{top:calc(max(8px,env(safe-area-inset-top)) + min(270px,22vw)*.75 + 8px);right:max(8px,env(safe-area-inset-right));width:min(270px,22vw);padding:8px 0 4px}
+.rhead{padding:0 10px 5px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#9fb4d8;font-weight:700}
+.rr{--rc:#fff;display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:6px;padding:3px 10px 3px 8px;font-size:12.5px;border-left:3px solid var(--rc);white-space:nowrap}
+.rr+.rr{border-top:1px solid rgba(255,255,255,.05)}
+.rr .rg{font-weight:800;text-align:right;color:#c9d6f2}.rr .rg.a{color:#ffb3c4}.rr .rg.b{color:#a8ffd9}
+.rr .rn{overflow:hidden;text-overflow:ellipsis}
+.rr .rw{font-weight:700}.rr .rw small{font-size:10px;margin-left:2px}
+.rr.me{background:linear-gradient(90deg,rgba(63,242,224,.45),rgba(192,60,255,.35));--rc:#3ff2e0;font-weight:800;padding-top:5px;padding-bottom:5px}
+.rr.me .rg{color:#fff}
+/* segmentbanner */
+#seg{top:calc(max(8px,env(safe-area-inset-top)) + 178px);left:50%;transform:translateX(-50%);min-width:min(320px,80vw);padding:7px 14px 8px;text-align:center;font-size:15px}
+#seg small{color:#e8f0ff}
+#seg .bar{height:4px;background:rgba(255,255,255,.12);border-radius:2px;margin-top:5px;overflow:hidden}#seg .bar i{display:block;height:100%;width:0;background:currentColor}
+/* nedre delen */
+#chips{position:fixed;z-index:3;left:max(8px,env(safe-area-inset-left));bottom:calc(max(6px,env(safe-area-inset-bottom)) + 74px);display:flex;gap:6px;flex-wrap:wrap}
+#simbox{position:fixed;z-index:3;left:max(8px,env(safe-area-inset-left));bottom:calc(max(6px,env(safe-area-inset-bottom)) + 108px);background:var(--pn);border-radius:12px;padding:8px 12px;font-size:13px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#simbox input{width:180px}
+#ctrl{position:fixed;z-index:4;right:max(8px,env(safe-area-inset-right));bottom:calc(max(6px,env(safe-area-inset-bottom)) + 74px);display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:60vw}
+#ctrl button{padding:7px 11px;font-size:13px;border-radius:999px;background:rgba(8,15,38,.78);border-color:rgba(130,200,255,.25);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#ctrl button#bEnd{border-color:rgba(255,90,122,.55)}
+#bottom{position:fixed;z-index:2;left:0;right:0;bottom:0;padding:14px max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:3px;background:linear-gradient(transparent,rgba(4,8,22,.7) 40%);pointer-events:none}
+#wkbar{width:100%;height:20px;display:block;border-radius:4px}
+#profile{width:100%;height:44px;display:block}
 /* Mobil stående */
 @media (max-width:700px){
- .hud{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:max(6px,env(safe-area-inset-top)) 6px 0}
- .tile{min-width:0;padding:4px 3px;border-radius:10px}
- .tile .v{font-size:22px}.tile .l{font-size:9px}.tile .s{font-size:10px}
- .tile.big{grid-column:1/-1}.tile.big .v{font-size:56px}
- #chips{top:auto;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 150px);left:8px;flex-direction:row}
- .chip{font-size:11px;padding:3px 8px}
- #riders{top:auto;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 180px);left:8px;min-width:0;font-size:11px;padding:4px 8px}
- #seg{top:calc(max(6px,env(safe-area-inset-top)) + 198px);min-width:0;width:calc(100% - 16px);padding:5px 10px}
- #ctrl{top:auto;right:8px;left:8px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 104px);flex-direction:row;gap:5px}
- #ctrl button{padding:9px 4px;font-size:13px;flex:1;white-space:nowrap}
- #bFs{display:none}
- #wkbar{height:50px;margin-bottom:4px}#profile{height:34px}
- #bottom{left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom))}
- #simbox{left:auto;right:8px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 150px);padding:6px}
- #simbox small{display:none}
  #msg{font-size:24px}
  .overlay{padding:8px;padding-top:max(8px,env(safe-area-inset-top));align-items:flex-start}
  .card{padding:15px;border-radius:14px} h1{font-size:28px}
@@ -116,22 +156,48 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
  input[type=number],select{font-size:16px} input[type=number]{width:70px}
  table{font-size:12px}
 }
+/* Mobil stående: åkvyn */
+@media (max-width:700px) and (orientation:portrait){
+ #dash{width:calc(100vw - 16px);padding:6px 10px 6px}
+ .dtop b{font-size:18px} .dprog{margin:5px 0 6px}
+ .dmain{gap:8px} #tgtBox{min-width:78px;padding:5px 7px} #tgtBox b{font-size:19px} #tgtBox small{font-size:10px}
+ #pw{font-size:52px} .dpw small{font-size:11px} .dside b{font-size:23px}
+ .dsub{font-size:11px;gap:8px;margin-top:4px}
+ #left,#mapbox,#riders{width:calc(50vw - 12px)}
+ #left{top:calc(max(8px,env(safe-area-inset-top)) + var(--dashH,150px) + 8px);padding:8px 7px 6px}
+ .lhead b{font-size:13px} .lhead small{font-size:11px}
+ .sr{font-size:11.5px;padding:3px 6px} .sr.cur{font-size:13px;padding:5px 7px}
+ #stats{grid-template-columns:repeat(3,1fr);gap:4px 2px;margin-top:6px;padding-top:6px} #stats b{font-size:13px} #stats small{font-size:8.5px}
+ #mapbox{top:calc(max(8px,env(safe-area-inset-top)) + var(--dashH,150px) + 8px)}
+ #riders{top:calc(max(8px,env(safe-area-inset-top)) + var(--dashH,150px) + 16px + (50vw - 12px)*.75)}
+ .rr{grid-template-columns:36px 1fr auto;font-size:11.5px;padding:2px 7px 2px 5px;gap:4px}
+ #seg{top:auto;bottom:calc(max(6px,env(safe-area-inset-bottom)) + 124px);font-size:13px}
+ #ctrl{left:max(8px,env(safe-area-inset-left));max-width:none;justify-content:center;bottom:calc(max(6px,env(safe-area-inset-bottom)) + 70px)}
+ #ctrl button{padding:9px 13px;font-size:16px} #ctrl .lb{display:none}
+ #chips{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 116px)} #simbox{bottom:calc(max(6px,env(safe-area-inset-bottom)) + 150px)}
+}
 /* Mobil liggande (på styret) */
 @media (max-height:500px) and (orientation:landscape){
- .hud{flex-wrap:nowrap;gap:4px;padding:max(4px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left))}
- .tile{min-width:0;flex:1;padding:3px 3px;border-radius:10px}
- .tile .v{font-size:21px}.tile .l{font-size:9px}.tile .s{font-size:9px}
- .tile.big{flex:1.6}.tile.big .v{font-size:36px}
- #chips{top:72px;flex-direction:row} .chip{font-size:10px;padding:2px 7px}
- #riders{top:98px;font-size:10px;padding:3px 7px;min-width:130px}
- #seg{top:72px;padding:4px 10px;min-width:220px} #seg b{font-size:13px}
- #ctrl{top:72px;gap:4px} #ctrl button{padding:5px 9px;font-size:12px}
- #bFs{display:none}
- #wkbar{height:38px;margin-bottom:3px}#profile{height:26px}
- #simbox{bottom:76px;font-size:11px;padding:5px} #simbox small{display:none}
  #msg{font-size:22px}
  .overlay{align-items:flex-start;padding:8px max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left))}
  .card{padding:14px} h1{font-size:26px} h2{margin:12px 0 6px}
+ #dash{width:min(410px,44vw);padding:5px 9px 5px}
+ .dtop b{font-size:16px} .dtop small{font-size:9px;margin-top:2px} .dprog{height:4px;margin:4px 0 5px}
+ .dmain{gap:8px} #tgtBox{min-width:74px;padding:4px 7px} #tgtBox b{font-size:17px} #tgtBox small{font-size:9.5px}
+ #pw{font-size:44px} .dpw span{font-size:14px} .dpw small{font-size:10px;margin-top:1px} .dside b{font-size:20px} .dside small{font-size:9px;margin:1px 0 3px}
+ .dsub{font-size:10.5px;gap:8px;margin-top:3px}
+ #left{width:min(230px,25vw);padding:7px 7px 5px}
+ .lhead b{font-size:12.5px} .lhead small{font-size:10.5px} #steps{margin-top:5px;gap:2px}
+ .sr{font-size:11px;padding:2px 6px} .sr.cur{font-size:12.5px;padding:4px 7px}
+ #stats{gap:3px 2px;margin-top:6px;padding-top:5px} #stats b{font-size:12.5px} #stats small{font-size:8px}
+ #mapbox,#riders{width:min(230px,25vw)}
+ #riders{top:calc(max(8px,env(safe-area-inset-top)) + min(230px,25vw)*.75 + 6px);padding:5px 0 2px}
+ .rhead{font-size:9.5px;padding-bottom:3px} .rr{grid-template-columns:34px 1fr auto;font-size:11px;padding:1px 7px 1px 5px;gap:4px}
+ #seg{top:auto;bottom:calc(max(6px,env(safe-area-inset-bottom)) + 100px);font-size:12.5px;padding:5px 12px 6px}
+ #ctrl{bottom:calc(max(4px,env(safe-area-inset-bottom)) + 52px);max-width:44vw} #ctrl button{padding:6px 10px;font-size:15px} #ctrl .lb{display:none}
+ #chips{bottom:calc(max(4px,env(safe-area-inset-bottom)) + 52px)} #chips .chip{font-size:10.5px;padding:3px 8px}
+ #simbox{bottom:calc(max(4px,env(safe-area-inset-bottom)) + 82px);padding:5px 9px;font-size:11px} #simbox input{width:130px} #simbox small{display:none}
+ #bottom{padding-top:8px} #wkbar{height:14px} #profile{height:30px}
 }
 </style>
 </head>
@@ -139,27 +205,42 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
 <canvas id="world"></canvas>
 <div id="loader"><h1>NORRSKEN RIDE</h1><div class="bar"><i id="lbar"></i></div><div class="st" id="ltxt">Bygger världen …</div></div>
 
-<div class="hud hidden" id="hud">
-  <div class="tile big"><div class="v" id="pw">0</div><div class="l">Watt</div><div class="s" id="target"></div></div>
-  <div class="tile"><div class="v" id="cad">0</div><div class="l">Kadens</div><div class="s" id="cadt"></div></div>
-  <div class="tile"><div class="v" id="hr">–</div><div class="l">Puls</div><div class="s" id="hrs"></div></div>
-  <div class="tile"><div class="v" id="spd">0.0</div><div class="l">km/h</div><div class="s" id="spds"></div></div>
-  <div class="tile"><div class="v" id="dist">0.00</div><div class="l">km</div><div class="s" id="lap"></div></div>
-  <div class="tile"><div class="v" id="time">0:00</div><div class="l">Tid</div><div class="s" id="intv"></div></div>
-  <div class="tile"><div class="v" id="grade">0.0%</div><div class="l">Lutning</div><div class="s" id="ghost"></div></div>
+<div id="dash" class="pnl hidden">
+  <div class="dtop">
+    <div><b id="spd">0.0</b><small>km/h</small></div>
+    <div><b id="dist">0.00</b><small>km</small></div>
+    <div><b id="asc">0</b><small>höjdm</small></div>
+    <div><b id="time">0:00</b><small>tid</small></div>
+  </div>
+  <div class="dprog"><i id="progB"></i></div>
+  <div class="dmain">
+    <div id="tgtBox"><small id="tgtL">Mål</small><b id="tgtW">–</b><small id="tgtT"></small></div>
+    <div class="dpw"><b id="pw">0</b><span>W</span><small id="wkg">0.0 W/kg</small></div>
+    <div class="dside">
+      <b id="hr">–</b><span class="heart" id="heart">♥</span><small id="hrs">puls</small>
+      <b id="cad">0</b><span>rpm</span><small id="cadt">kadens</small>
+    </div>
+  </div>
+  <div class="dsub"><span id="lap"></span><span id="spds"></span><span id="ghost"></span><span id="intv"></span></div>
 </div>
+<div id="left" class="pnl hidden">
+  <div class="lhead"><b id="wkName"></b><div class="lbar"><i id="wkProg"></i></div><small id="wkSub"></small></div>
+  <div id="steps"></div>
+  <div id="stats"></div>
+</div>
+<div id="mapbox" class="pnl hidden" title="Tryck för att byta kartvy"><canvas id="map"></canvas><div id="grade">0.0 %</div><div id="mapLbl">Hela banan</div></div>
+<div id="riders" class="pnl hidden"><div class="rhead">Nära dig</div><div id="rlist"></div></div>
 <div id="chips" class="hidden"><div class="chip"><span class="dot" id="dBike"></span><span id="tBike">Cykel</span></div><div class="chip"><span class="dot" id="dHr"></span><span id="tHr">Puls</span></div></div>
-<div id="riders" class="hidden"></div>
-<div id="seg" class="hidden"><b id="segN"></b><br><small id="segT"></small><div class="bar"><i id="segB"></i></div></div>
+<div id="seg" class="pnl hidden"><b id="segN"></b><br><small id="segT"></small><div class="bar"><i id="segB"></i></div></div>
 
 <div id="ctrl" class="hidden">
-  <button id="bPause">⏸ Paus</button>
-  <button id="bFs">⛶ Helskärm</button>
-  <button id="bErgUp">＋ 5%</button>
-  <button id="bErgDn">－ 5%</button>
-  <button id="bSound">🔊 Ljud</button>
-  <button id="bSkip" class="hidden">⏭ Nästa</button>
-  <button id="bEnd">■ Avsluta</button>
+  <button id="bPause" title="Paus">⏸<span class="lb"> Paus</span></button>
+  <button id="bFs" title="Helskärm">⛶<span class="lb"> Helskärm</span></button>
+  <button id="bErgDn" title="Lättare 5 %">－<span class="lb"> 5%</span></button>
+  <button id="bErgUp" title="Tyngre 5 %">＋<span class="lb"> 5%</span></button>
+  <button id="bSound" title="Ljud">🔊<span class="lb"> Ljud</span></button>
+  <button id="bSkip" class="hidden" title="Nästa steg">⏭<span class="lb"> Nästa</span></button>
+  <button id="bEnd" title="Avsluta">■<span class="lb"> Avsluta</span></button>
 </div>
 <div id="simbox" class="hidden">Simulator: <b id="simw">150</b> W<br><input id="simr" type="range" min="0" max="500" value="150"><br><small>Pil upp/ner ändrar watt</small></div>
 <button id="fuel" class="hidden">🍌 Ät och drick – tryck när du gjort det</button>
@@ -276,6 +357,6 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
 </div>
 
 <div class="overlay hidden" id="prof" style="z-index:30"><div class="card" id="profBody" style="max-width:620px"></div></div>
-<script type="module" src="app.js?v=202612211129"></script>
+<script type="module" src="app.js?v=202612211253"></script>
 </body>
 </html>

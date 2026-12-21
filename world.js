@@ -5,8 +5,9 @@ import { RenderPass } from './vendor/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from './vendor/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
-import * as R from './route.js?v=202612211129';
-import * as D from './desert.js?v=202612211129';
+import * as R from './route.js?v=202612211253';
+import * as D from './desert.js?v=202612211253';
+import * as BD from './body.js?v=202612211253';
 
 const { smooth } = R;
 const V = () => new THREE.Vector3();
@@ -153,6 +154,25 @@ D.init({ THREE, R, merge, M4, lambertVC, canvasTex, normalTex, textTexture, jitt
 
 // ---------- cyklist ----------
 const SKIN = 0xe0ac84;
+let BODY_MAT = null, BODY_HQ = null, HELMET_TEX = null, LENS_MAT = null;
+function helmetMat(color) {
+  if (!HELMET_TEX) HELMET_TEX = canvasTex(256, 128, (x, w, h) => {
+    x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = '#1a1c22';
+    x.fillRect(0, h * 0.92, w, h * 0.08); // kanten
+    const vent = (u, v0, v1, wd) => { x.beginPath(); x.ellipse(u * w, (v0 + v1) / 2 * h, wd * w, (v1 - v0) / 2 * h, 0, 0, 6.3); x.fill(); };
+    for (const du of [-0.075, -0.035, 0.035, 0.075]) { vent(0.25 + du, 0.22, 0.62, 0.011); vent(0.75 + du, 0.25, 0.7, 0.012); }
+    vent(0.25, 0.3, 0.58, 0.009); vent(0.75, 0.35, 0.72, 0.01);
+    for (const u of [0.04, 0.46, 0.54, 0.96]) vent(u, 0.35, 0.62, 0.012);
+  });
+  return HQ ? new THREE.MeshStandardMaterial({ color, map: HELMET_TEX, roughness: 0.32, metalness: 0.05 }) : new THREE.MeshLambertMaterial({ color, map: HELMET_TEX });
+}
+function glassesGeo() {
+  const g = new THREE.SphereGeometry(0.1, 22, 4, Math.PI / 2 - 1.0, 2.0, Math.PI / 2 - 0.2, 0.33), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y < 0) { const ph = Math.atan2(x, z), d = Math.abs(ph); p.setY(i, y + (0.011 * Math.max(0, 1 - d / 0.3) + 0.008 * (d / 1.0) ** 2) * (-y / 0.0129)); } }
+  g.computeVertexNormals(); return g;
+}
+function lensMat() { return LENS_MAT || (LENS_MAT = HQ ? new THREE.MeshStandardMaterial({ color: 0x3a3f9a, roughness: 0.1, metalness: 0.85, emissive: 0x120a30 }) : new THREE.MeshLambertMaterial({ color: 0x2a2f6a })); }
+function bodyMat() { if (BODY_MAT && BODY_HQ === HQ) return BODY_MAT; BODY_HQ = HQ; return (BODY_MAT = HQ ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0 }) : new THREE.MeshLambertMaterial({ vertexColors: true })); }
 // Cykeltyper: geometri, hjul och sittställning. Alla är egna, påhittade modeller.
 const BIKE_GEO = {
   road: { rF: 0.34, rR: 0.34, zF: 0.5, zR: -0.5, BB: [0.3, -0.05], SEAT: [0.8, -0.27], HEAD: [0.8, 0.4], BAR: [0.9, 0.47], HIP: [0.93, -0.27], SH: [1.33, 0.16], ELB: [0.19, 1.1, 0.3], HAND: [0.2, 0.92, 0.46], HEADP: [1.47, 0.29], crank: 0.17, wheel: 'spoke', hat: 'helmet' },
@@ -216,29 +236,46 @@ export function makeRider(jersey = 0x3ff2e0, helmet = 0xffffff, bikeColor = 0x22
   if (G0.fender) for (const [r, z] of [[G0.rF, G0.zF], [G0.rR, G0.zR]]) { const f = new THREE.Mesh(new THREE.TorusGeometry(r + 0.04, 0.03, 4, 16, Math.PI * 0.9), mB); f.rotation.y = Math.PI / 2; f.rotation.x = 0; f.position.set(0, r, z); f.rotation.z = 0; f.rotateX(-Math.PI * 0.05); g.add(f); }
   if (G0.basket) { const bk = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.26), mat(0xa0743c)); bk.position.set(0, 0.92, 0.58); g.add(bk); const br = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mat(0xe8b04a)); br.position.set(0.05, 1.04, 0.56); g.add(br); }
   const saddle = new THREE.Mesh(ball, G0.chrome || G0.basket || G0.penny ? mat(0x5a3418, 0.5) : mat(0x18191c, 0.45)); saddle.scale.set(G0.basket ? 0.11 : 0.07, 0.03, 0.14); saddle.position.set(0, SEAT.y + 0.03, SEAT.z); g.add(saddle);
-  // kropp
-  const HIP = Q(G0.HIP), SH = Q(G0.SH);
-  place(limb(mJ, 0.15 * (opts.muscle ? 1.3 : 1)), HIP, SH);
-  { const mid = HIP.clone().lerp(SH, 0.55); sph(mJ, 0.16 * (opts.muscle ? 1.3 : 1), mid, [1.15, 1.2, 0.95]); sph(mJ, 0.15 * (opts.muscle ? 1.35 : 1), SH.clone().add(P(0, -0.02, 0)), [1.35, 0.75, 1]); }
-  if (opts.muscle) [-1, 1].forEach(sx => { const pec = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), mJ); pec.position.set(sx * 0.1, SH.y - 0.08, SH.z + 0.1); pec.scale.set(1, 0.8, 0.7); g.add(pec); const dl = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), mK); dl.position.set(sx * 0.24, SH.y - 0.02, SH.z); g.add(dl); });
-  const shorts = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mS); shorts.position.copy(HIP); shorts.scale.set(1.15, 0.8, 1.1); g.add(shorts);
-  const HP = Q(G0.HEADP);
-  place(limb(mK, 0.045), SH.clone().add(P(0, 0.04, 0.02)), HP.clone().add(P(0, -0.06, -0.02)));
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), mK); head.position.copy(HP); head.castShadow = true; g.add(head);
-  if (G0.hat === 'helmet') { const h = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.9), mH); h.scale.set(1, 0.9, 1.28); h.position.set(0, HP.y + 0.02, HP.z - 0.03); h.rotation.x = 0.3; g.add(h); for (const vx of [-0.045, 0, 0.045]) { const v = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, 0.2), mW); v.position.set(vx, HP.y + 0.13, HP.z - 0.03); v.rotation.x = 0.3; g.add(v); } }
-  if (G0.hat === 'helmet' || G0.hat === 'aero') { const gl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 6, Math.PI / 2 - 0.9, 1.8, Math.PI / 2.35, 0.34), mat(0x0a0a12, 0.08, 0.6)); gl.position.set(0, HP.y + 0.0, HP.z + 0.012); gl.rotation.y = Math.PI / 2 - Math.PI / 2; g.add(gl); }
-  if (G0.hat === 'aero') { const h = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 10), G0.glow ? glowM(0xc03cff) : mH); h.position.set(0, HP.y + 0.03, HP.z - 0.09); h.scale.set(1, 0.95, 1.9); h.rotation.x = 0.25; g.add(h); const v = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 6, 0, Math.PI * 2, Math.PI / 2.4, Math.PI / 5), glowM(0x2a1a6a)); v.position.set(0, HP.y, HP.z + 0.02); g.add(v); }
-  if (G0.hat === 'cap') { const h = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.2), mH); h.position.set(0, HP.y + 0.02, HP.z); g.add(h); const pk = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.01, 0.07), mH); pk.position.set(0, HP.y + 0.05, HP.z + 0.12); pk.rotation.x = -0.4; g.add(pk); }
-  if (G0.hat === 'flatcap') { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.125, 0.06, 12), mat(0x5d5346)); h.position.set(0, HP.y + 0.08, HP.z + 0.02); h.rotation.x = 0.15; g.add(h); }
-  if (G0.hat === 'tophat') { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.015, 14), mat(0x111111)); br.position.set(0, HP.y + 0.08, HP.z); g.add(br); const tp = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.105, 0.22, 14), mat(0x111111)); tp.position.set(0, HP.y + 0.19, HP.z); g.add(tp); const bd = new THREE.Mesh(new THREE.CylinderGeometry(0.107, 0.107, 0.035, 14), mat(0xb3202a)); bd.position.set(0, HP.y + 0.11, HP.z); g.add(bd); }
-  const shY = SH.y - 0.03, shZ = SH.z - 0.02;
-  const shX = opts.muscle ? 0.24 : 0.17;
-  [-1, 1].forEach(sx => { const u = limb(opts.muscle ? mK : mJ, 0.05 * MU), f = limb(mK, 0.04 * MU); const S0 = P(sx * shX, shY, shZ), E = P(sx * G0.ELB[0], G0.ELB[1], G0.ELB[2]), Hn = P(sx * G0.HAND[0], G0.HAND[1], G0.HAND[2]); place(u, S0, E); place(f, E, Hn); sph(opts.muscle ? mK : mJ, 0.055 * MU, S0); sph(mK, 0.043 * MU, E); sph(mW, 0.038, Hn, [1, 0.9, 1.3]); });
-  const legs = [[-0.1, 0], [0.1, Math.PI]].map(([x, ph]) => ({ x, ph, th: limb(mS, 0.07 * (opts.muscle ? 1.3 : 1)), sh: limb(mK, 0.05 * (opts.muscle ? 1.3 : 1)), crank: limb(mC, 0.012), kn: sph(mK, 0.055 * (opts.muscle ? 1.3 : 1)), shoe: sph(mat(0x1b1b1f, 0.4), 0.05, null, [0.9, 0.7, 2.0]) }));
+  // kropp: anatomiska former med kläder, hud, ansikte och hår (body.js)
+  const kit = G0.tribar ? 'tri' : 'cycle';
+  const look = BD.makeLook(Object.assign({ jersey, accent: helmet, muscle: !!opts.muscle, kit, shoe: G0.penny ? 0x3b2416 : G0.chrome ? 0x18181a : G0.basket ? 0xeeeeee : 0xf4f4f4 }, opts.look || {}, opts.skin != null ? { skin: opts.skin } : {}));
+  const BM = bodyMat(), MUl = opts.muscle ? 1.18 : 1, MUa = opts.muscle ? 1.3 : 1;
+  const HIP = Q(G0.HIP), SH = Q(G0.SH), HP = Q(G0.HEADP);
+  const shY = SH.y - 0.03, shZ = SH.z - 0.02, shX = opts.muscle ? 0.215 : 0.168;
+  const parts = [];
+  parts.push([BD.torsoGeo(look), BD.matB(HIP, SH, BD.torsoFwd(HIP, SH))]);
+  { const n0 = SH.clone().add(P(0, 0.035, 0.0)), n1 = HP.clone().add(P(0, -0.075, -0.035)); parts.push([BD.neckGeo(look), BD.matB(n0, n1, BD.torsoFwd(n0, n1))]); }
+  parts.push([BD.headGeo(look), new THREE.Matrix4().compose(HP, new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.08, 0, 0)), new THREE.Vector3(1, 1, 1))]);
+  [-1, 1].forEach(sx => {
+    const S0 = P(sx * shX, shY, shZ), E = P(sx * G0.ELB[0], G0.ELB[1], G0.ELB[2]), Hn = P(sx * G0.HAND[0], G0.HAND[1], G0.HAND[2]);
+    parts.push([BD.upperArmGeo(look, -sx), BD.matB(S0, E, BD.limbFwd(S0, E).clone(), MUa)]);
+    parts.push([BD.forearmGeo(look), BD.matB(E, Hn, BD.limbFwd(E, Hn).clone(), MUa)]);
+    parts.push([BD.ballGeo(look.cSkin, 0.034 * MUa), new THREE.Matrix4().makeTranslation(E.x, E.y, E.z)]);
+    const dir = Hn.clone().sub(E).normalize(); dir.y -= 0.55; dir.normalize();
+    const Hf = Hn.clone().addScaledVector(dir, 0.1); parts.push([BD.handGeo(look), BD.matB(Hn, Hf, BD.limbFwd(Hn, Hf).clone())]);
+  });
+  const body = new THREE.Mesh(BD.mergeParts(parts), BM); body.castShadow = true; body.userData.keepMat = true; g.add(body);
+  if (opts.muscle) [-1, 1].forEach(sx => { const dl = new THREE.Mesh(BD.ballGeo(look.cSkin, 0.07), BM); dl.position.set(sx * (shX + 0.02), shY + 0.01, shZ); dl.scale.set(1, 0.85, 1); g.add(dl); });
+  if (G0.hat === 'helmet') { const hg = new THREE.SphereGeometry(0.1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.56); const hp = hg.attributes.position; for (let i = 0; i < hp.count; i++) { const z = hp.getZ(i); if (z < 0) hp.setZ(i, z * (1.18 + 0.25 * Math.max(0, -hp.getY(i)) / 0.1)); } hg.computeVertexNormals(); const h = new THREE.Mesh(hg, helmetMat(helmet)); h.scale.set(1.04, 0.86, 1.22); h.position.set(0, HP.y + 0.042, HP.z - 0.012); h.rotation.x = -0.12; h.castShadow = true; h.userData.keepMat = true; g.add(h); }
+  if (G0.hat === 'helmet' || G0.hat === 'aero') { const gl = new THREE.Mesh(glassesGeo(), lensMat()); gl.scale.set(0.88, 1, 0.98); gl.position.set(0, HP.y + 0.004, HP.z + 0.002); gl.userData.keepMat = true; g.add(gl); }
+  if (G0.hat === 'aero') { const h = new THREE.Mesh(new THREE.SphereGeometry(0.125, 18, 12), G0.glow ? glowM(0xc03cff) : mH); h.position.set(0, HP.y + 0.045, HP.z - 0.085); h.scale.set(0.76, 0.82, 1.72); h.rotation.x = 0.25; h.castShadow = true; g.add(h); const v = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 6, 0, Math.PI * 2, Math.PI / 2.4, Math.PI / 5), glowM(0x2a1a6a)); v.scale.set(0.9, 1, 1); v.position.set(0, HP.y + 0.012, HP.z + 0.008); g.add(v); }
+  if (G0.hat === 'cap') { const h = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), mH); h.scale.set(0.86, 0.9, 1.02); h.position.set(0, HP.y + 0.04, HP.z - 0.005); g.add(h); const pk = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.065), mH); pk.position.set(0, HP.y + 0.065, HP.z + 0.1); pk.rotation.x = -0.35; g.add(pk); }
+  if (G0.hat === 'flatcap') { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.098, 0.05, 16), mat(0x5d5346)); h.scale.set(1, 1, 1.12); h.position.set(0, HP.y + 0.09, HP.z + 0.012); h.rotation.x = 0.15; g.add(h); }
+  if (G0.hat === 'tophat') { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.012, 18), mat(0x111111)); br.position.set(0, HP.y + 0.095, HP.z); g.add(br); const tp = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.09, 0.2, 18), mat(0x111111)); tp.position.set(0, HP.y + 0.2, HP.z); g.add(tp); const bd = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.03, 18), mat(0xb3202a)); bd.position.set(0, HP.y + 0.12, HP.z); g.add(bd); }
+  const shoeKind = G0.basket ? 'run' : 'cycle';
+  const legs = [[-0.1, 0], [0.1, Math.PI]].map(([x, ph]) => {
+    const sx = Math.sign(x), th = new THREE.Mesh(BD.thighGeo(look, -sx), BM), sh = new THREE.Mesh(BD.shinGeo(look, -sx), BM), kn = new THREE.Mesh(BD.ballGeo(look.cSkin, 0.05), BM), shoe = new THREE.Mesh(BD.shoeGeo(look, shoeKind), BM);
+    for (const m of [th, sh, kn, shoe]) { m.castShadow = true; m.userData.keepMat = true; g.add(m); }
+    kn.scale.setScalar(MUl);
+    return { x, ph, th, sh, kn, shoe, crank: limb(mC, 0.012) };
+  });
   if (opts.cigar) addCigar(g, HP);
-  if (opts.horns) [-1, 1].forEach(sx => { const h = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.16, 8), mat(0xf2e6c8)); h.position.set(sx * 0.08, HP.y + 0.15, HP.z - 0.02); h.rotation.z = -sx * 0.5; g.add(h); const e = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffee00 })); e.position.set(sx * 0.04, HP.y + 0.02, HP.z + 0.095); g.add(e); });
-  const hip = V(), foot = V(), knee = V(), pd = V();
-  const lLeg = Math.max(0.45, (HIP.y - BB.y + G0.crank) / 2 + 0.01);
+  if (opts.horns) [-1, 1].forEach(sx => { const h = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.15, 8), mat(0xf2e6c8)); h.position.set(sx * 0.062, HP.y + 0.13, HP.z - 0.01); h.rotation.z = -sx * 0.5; g.add(h); const e = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffee00 })); e.position.set(sx * 0.031, HP.y + 0.004, HP.z + 0.088); g.add(e); });
+  const hip = V(), knee = V(), pd = V(), ank = V();
+  const ANK = [0.085, 0.105], beta = a => 0.27 - 0.13 * Math.cos(a - 0.3);
+  const ankleAt = (a, x, out) => { const b = beta(a); pd.set(x, BB.y - Math.sin(a) * G0.crank, BB.z + Math.cos(a) * G0.crank); return out.set(x, pd.y + 0.012 + ANK[0] * Math.cos(b) + ANK[1] * Math.sin(b), pd.z + ANK[0] * Math.sin(b) - ANK[1] * Math.cos(b)); };
+  let dMax = 0; for (let i = 0; i < 36; i++) { ankleAt(i / 36 * Math.PI * 2, 0, ank); dMax = Math.max(dMax, Math.hypot(ank.y - HIP.y, ank.z - HIP.z)); }
+  const lLeg = dMax / 1.93;
   let angle = 0, tt = 0;
   g.userData.animate = (dAngle) => {
     angle += dAngle; tt += 0.016;
@@ -246,15 +283,16 @@ export function makeRider(jersey = 0x3ff2e0, helmet = 0xffffff, bikeColor = 0x22
     if (G0.hover) wheels.forEach((w, i) => { w.children[0].scale.setScalar(1 + 0.06 * Math.sin(tt * 9 + i)); });
     for (const L of legs) {
       const a = angle + L.ph;
-      pd.set(L.x, BB.y - Math.sin(a) * G0.crank, BB.z + Math.cos(a) * G0.crank);
+      ankleAt(a, L.x, ank);
       place(L.crank, P(L.x, BB.y, BB.z), pd);
-      hip.set(L.x, HIP.y, HIP.z); foot.copy(pd); foot.y += 0.03;
-      const dy = foot.y - hip.y, dz = foot.z - hip.z; let D = Math.hypot(dy, dz); const l = lLeg;
+      L.shoe.position.set(L.x, pd.y + 0.012, pd.z); L.shoe.rotation.x = beta(a);
+      hip.set(L.x, HIP.y, HIP.z);
+      const dy = ank.y - hip.y, dz = ank.z - hip.z; let D = Math.hypot(dy, dz); const l = lLeg;
       if (D > 2 * l - 0.001) D = 2 * l - 0.001;
-      const h = Math.sqrt(l * l - (D / 2) ** 2), my = hip.y + dy / 2, mz = hip.z + dz / 2;
-      let py = dz / D, pz = -dy / D; if (pz < 0) { py = -py; pz = -pz; }
+      const h = Math.sqrt(l * l - (D / 2) ** 2), my = hip.y + dy / 2, mz = hip.z + dz / 2, Dn = Math.hypot(dy, dz);
+      let py = dz / Dn, pz = -dy / Dn; if (pz < 0) { py = -py; pz = -pz; }
       knee.set(L.x, my + py * h, mz + pz * h);
-      place(L.th, hip, knee); place(L.sh, knee, foot); L.kn.position.copy(knee); L.shoe.position.set(foot.x, foot.y - 0.02, foot.z + 0.03);
+      BD.placeB(L.th, hip, knee, BD.limbFwd(hip, knee), MUl); BD.placeB(L.sh, knee, ank, BD.limbFwd(knee, ank), MUl); L.kn.position.copy(knee);
     }
   };
   g.userData.animate(0);
@@ -311,53 +349,59 @@ function addCigar(g, HP) {
 // Löpare och skidåkare (rullskidor på vägen)
 function makeAthlete(kind, jersey, accent, opts = {}) {
   const g = new THREE.Group();
-  const mat = c => new THREE.MeshLambertMaterial({ color: c });
-  const mJ = mat(jersey), mS = mat(kind === 'ski' ? jersey : 0x15171c), mK = mat(SKIN), mA = mat(accent), mDark = mat(0x111111);
-  const cyl = new THREE.CylinderGeometry(1, 1, 1, 8);
-  function limb(m, r) { const o = new THREE.Mesh(cyl, m); o.userData.r = r; o.castShadow = true; g.add(o); return o; }
-  const up = new THREE.Vector3(0, 1, 0), tmp = V();
-  function place(o, a, b) { tmp.subVectors(b, a); const l = tmp.length(); o.position.copy(a).addScaledVector(tmp, 0.5); o.scale.set(o.userData.r, l, o.userData.r); o.quaternion.setFromUnitVectors(up, tmp.normalize()); }
-  const torso = limb(mJ, 0.14), shorts = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), mS); shorts.scale.set(1.15, 0.8, 1.1); g.add(shorts);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), mK); head.castShadow = true; g.add(head);
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), kind === 'ski' ? mA : mat(0xffffff)); g.add(cap);
-  const jb = new THREE.SphereGeometry(1, 10, 8), joint = (m, r) => { const o = new THREE.Mesh(jb, m); o.scale.setScalar(r); g.add(o); return o; };
-  const legs = [0, 1].map(i => ({ kn: joint(kind === 'ski' ? mS : mK, 0.055), th: limb(mS, 0.07), sh: limb(kind === 'ski' ? mS : mK, 0.05), shoe: new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.24), kind === 'ski' ? mDark : mA) }));
-  legs.forEach(L => g.add(L.shoe));
-  const arms = [0, 1].map(() => ({ u: limb(mJ, 0.05), f: limb(mK, 0.04), e: joint(mK, 0.043), s: joint(mJ, 0.055) }));
+  const mat = c => new THREE.MeshLambertMaterial({ color: c }), mDark = mat(0x111111), mA = mat(accent);
+  const look = BD.makeLook(Object.assign({ jersey, accent, kit: kind === 'ski' ? 'ski' : 'run', shorts: kind === 'ski' ? jersey : 0x15171c, sock: 0xf2f2f2, shoe: kind === 'ski' ? 0x15151a : accent, glove: 0x15151a }, opts.look || {}));
+  const BM = bodyMat();
+  const mesh = geo => { const m = new THREE.Mesh(geo, BM); m.castShadow = true; m.userData.keepMat = true; g.add(m); return m; };
+  const torso = mesh(BD.torsoGeo(look)), neck = mesh(BD.neckGeo(look)), head = mesh(BD.headGeo(look));
+  const gl = new THREE.Mesh(glassesGeo(), lensMat()); gl.userData.keepMat = true; gl.scale.set(0.88, 1, 0.98); gl.position.set(0, 0.004, 0.002); head.add(gl);
+  if (kind === 'ski') { const hb = new THREE.Mesh(new THREE.CylinderGeometry(0.083, 0.083, 0.035, 20, 1, true), new THREE.MeshLambertMaterial({ color: accent, side: THREE.DoubleSide })); hb.scale.set(1, 1, 1.22); hb.position.set(0, 0.045, -0.005); hb.rotation.x = 0.12; head.add(hb); }
+  const ball = (c, r) => mesh(BD.ballGeo(c, r));
+  const legs = [0, 1].map(i => { const sx = i ? 1 : -1; return { kn: ball(kind === 'ski' ? look.cJ : look.cSkin, 0.05), th: mesh(BD.thighGeo(look, -sx)), sh: mesh(BD.shinGeo(look, -sx)), shoe: mesh(BD.shoeGeo(look, kind === 'ski' ? 'ski' : 'run')) }; });
+  const arms = [0, 1].map(i => { const sx = i ? 1 : -1; return { u: mesh(BD.upperArmGeo(look, -sx)), f: mesh(BD.forearmGeo(look)), e: ball(kind === 'ski' ? look.cJ : look.cSkin, 0.034), h: mesh(BD.handGeo(look)) }; });
   let skis = [], poles = [];
   if (kind === 'ski') {
     skis = [0, 1].map(() => { const s = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 0.75), mat(0x222222)); b.position.y = 0.06; s.add(b); for (const z of [-0.3, 0.3]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.04, 10), mA); w.rotation.z = Math.PI / 2; w.position.set(0, 0.04, z); s.add(w); } g.add(s); return s; });
-    poles = [0, 1].map(() => limb(mat(0xdddddd), 0.012));
+    poles = [0, 1].map(() => { const o = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), mat(0xdddddd)); o.userData.r = 0.012; g.add(o); return o; });
   }
-  const P = (x, y, z) => new THREE.Vector3(x, y, z), hip = V(), knee = V(), foot = V(), sh = V(), el = V(), hand = V();
+  const up = new THREE.Vector3(0, 1, 0), tmp = V();
+  function place(o, a, b) { tmp.subVectors(b, a); const l = tmp.length(); o.position.copy(a).addScaledVector(tmp, 0.5); o.scale.set(o.userData.r, l, o.userData.r); o.quaternion.setFromUnitVectors(up, tmp.normalize()); }
+  const P = (x, y, z) => new THREE.Vector3(x, y, z), hip = V(), knee = V(), foot = V(), sh = V(), el = V(), hand = V(), hf = V(), hc = V(), n0 = V(), n1 = V(), hd = V();
+  const ANK = kind === 'ski' ? [0.08, 0.1] : [0.075, 0.1];
   let a = 0;
-  function legIK(hp, ft, l, L) {
-    const dy = ft.y - hp.y, dz = ft.z - hp.z; let D = Math.hypot(dy, dz); if (D > 2 * l - 0.001) D = 2 * l - 0.001;
-    const h = Math.sqrt(l * l - (D / 2) ** 2); let py = dz / D, pz = -dy / D; if (pz < 0) { py = -py; pz = -pz; }
-    knee.set(ft.x, hp.y + dy / 2 + py * h, hp.z + dz / 2 + pz * h); place(L.th, hp, knee); place(L.sh, knee, ft); L.kn.position.copy(knee);
-    L.shoe.position.set(ft.x, ft.y + 0.02, ft.z + 0.05);
+  function legIK(hp, ft, l, L, pitch) {
+    const dy = ft.y - hp.y, dz = ft.z - hp.z; let D = Math.hypot(dy, dz); const Dn = D; if (D > 2 * l - 0.001) D = 2 * l - 0.001;
+    const h = Math.sqrt(l * l - (D / 2) ** 2); let py = dz / Dn, pz = -dy / Dn; if (pz < 0) { py = -py; pz = -pz; }
+    knee.set(ft.x, hp.y + dy / 2 + py * h, hp.z + dz / 2 + pz * h);
+    BD.placeB(L.th, hp, knee, BD.limbFwd(hp, knee)); BD.placeB(L.sh, knee, ft, BD.limbFwd(knee, ft)); L.kn.position.copy(knee);
+    L.shoe.rotation.x = pitch; L.shoe.position.set(ft.x, ft.y - ANK[0] * Math.cos(pitch) - ANK[1] * Math.sin(pitch), ft.z - ANK[0] * Math.sin(pitch) + ANK[1] * Math.cos(pitch));
   }
   g.userData.animate = d => {
     a += d * (kind === 'run' ? 1.35 : 0.5);
-    const bob = kind === 'run' ? 0.05 * Math.cos(a * 2) : 0, lean = kind === 'ski' ? 0.28 + 0.1 * Math.sin(a * 2) : 0.2;
-    const HIPY = (kind === 'ski' ? 0.88 : 0.9) + bob, hipZ = 0;
-    const SHP = P(0, HIPY + 0.5 * Math.cos(lean), hipZ + 0.5 * Math.sin(lean));
-    place(torso, P(0, HIPY, hipZ), SHP); shorts.position.set(0, HIPY, hipZ);
-    head.position.set(0, SHP.y + 0.16, SHP.z + 0.07); cap.position.set(0, SHP.y + 0.19, SHP.z + 0.06);
-    if (g.userData.tip) { }
+    const bob = kind === 'run' ? 0.05 * Math.cos(a * 2) : 0, lean = kind === 'ski' ? 0.28 + 0.1 * Math.sin(a * 2) : 0.16;
+    const HIPY = (kind === 'ski' ? 0.9 : 0.92) + bob, hipZ = 0, twist = kind === 'run' ? 0.05 * Math.sin(a) : 0;
+    const SHP = P(0, HIPY + 0.52 * Math.cos(lean), hipZ + 0.52 * Math.sin(lean));
+    hc.set(0, HIPY, hipZ); BD.placeB(torso, hc, SHP, BD.torsoFwd(hc, SHP)); torso.rotateY(twist);
+    hd.set(0, SHP.y + 0.2, SHP.z + 0.05); head.position.copy(hd); head.rotation.set(-0.05 - lean * 0.3, 0, 0);
+    n0.set(0, SHP.y + 0.03, SHP.z); n1.set(0, hd.y - 0.075, hd.z - 0.035); BD.placeB(neck, n0, n1, BD.torsoFwd(n0, n1));
     [0, 1].forEach(i => {
       const ph = a + i * Math.PI, sx = i ? 0.1 : -0.1;
       hip.set(sx, HIPY, hipZ);
+      let pitch = 0;
       if (kind === 'run') { // stöd: foten glider bakåt på marken, sving: hälen sparkas upp och knät drivs fram
         const st = Math.sin(ph) > 0; const sw = st ? 0 : -Math.sin(ph), back = Math.max(0, -Math.cos(ph));
-        foot.set(sx, 0.08 + sw * (0.22 + back * 0.38), Math.cos(ph) * 0.42 + (st ? 0 : 0.06));
+        foot.set(sx, 0.085 + sw * (0.22 + back * 0.38), Math.cos(ph) * 0.42 + (st ? 0 : 0.06));
+        pitch = st ? -0.08 + 0.25 * Math.max(0, -Math.cos(ph)) : 0.25 + 0.55 * sw * back;
       }
-      else { foot.set(sx * 1.6 + (i ? 1 : -1) * Math.max(0, Math.sin(ph)) * 0.22, 0.12, Math.cos(ph) * 0.18 - 0.05); skis[i].position.set(foot.x, 0, foot.z); skis[i].rotation.y = (i ? -1 : 1) * 0.22; }
-      legIK(hip, foot, 0.47, legs[i]);
-      sh.set(i ? 0.18 : -0.18, SHP.y - 0.04, SHP.z);
-      if (kind === 'run') { const sw = Math.cos(ph + Math.PI); el.set(sh.x * 1.1, sh.y - 0.24, sh.z - 0.02 + sw * 0.2); hand.set(sh.x * 0.75, sh.y - 0.22 + Math.max(0, sw) * 0.12, sh.z + 0.16 + sw * 0.28); }
+      else { foot.set(sx * 1.6 + (i ? 1 : -1) * Math.max(0, Math.sin(ph)) * 0.22, 0.165, Math.cos(ph) * 0.18 - 0.05); skis[i].position.set(foot.x, 0, foot.z - 0.06); skis[i].rotation.y = (i ? -1 : 1) * 0.22; }
+      legIK(hip, foot, 0.47, legs[i], pitch);
+      sh.set(i ? 0.168 : -0.168, SHP.y - 0.035, SHP.z - 0.01);
+      if (kind === 'run') { const sw = Math.cos(ph + Math.PI); el.set(sh.x * 1.1, sh.y - 0.25, sh.z - 0.04 + sw * 0.2); hand.set(sh.x * 0.72, sh.y - 0.24 + Math.max(0, sw) * 0.12, sh.z + 0.15 + sw * 0.28); }
       else { const sw = Math.sin(a * 2); el.set(sh.x * 1.3, sh.y - 0.12, sh.z + 0.12 + sw * 0.12); hand.set(sh.x * 1.25, sh.y - 0.2 - sw * 0.15, sh.z + 0.32 + sw * 0.18); place(poles[i], hand, P(hand.x * 1.2, 0.02, hand.z - 0.55 - sw * 0.1)); }
-      place(arms[i].u, sh, el); place(arms[i].f, el, hand); arms[i].e.position.copy(el); arms[i].s.position.copy(sh);
+      const A = arms[i];
+      BD.placeB(A.u, sh, el, BD.limbFwd(sh, el)); BD.placeB(A.f, el, hand, BD.limbFwd(el, hand)); A.e.position.copy(el);
+      tmp.subVectors(hand, el).normalize(); hf.copy(hand).addScaledVector(tmp, 0.085); if (kind === 'run') hf.y -= 0.02;
+      BD.placeB(A.h, hand, hf, BD.limbFwd(hand, hf));
     });
   };
   g.userData.animate(0);

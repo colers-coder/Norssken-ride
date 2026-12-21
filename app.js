@@ -1,13 +1,13 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js?v=202612211129'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js?v=202612211129';
-import { World, makeRider, nameTag, THREE } from './world.js?v=202612211129';
-import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612211129';
-import { PLAN } from './plan.js?v=202612211129';
-import * as Strava from './strava.js?v=202612211129';
-import * as A from './audio.js?v=202612211129';
-import * as Sync from './sync.js?v=202612211129';
-import * as Bikes from './bikes.js?v=202612211129';
+import * as Prof from './profile.js?v=202612211253'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612211253';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612211253';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612211253';
+import { PLAN } from './plan.js?v=202612211253';
+import * as Strava from './strava.js?v=202612211253';
+import * as A from './audio.js?v=202612211253';
+import * as Sync from './sync.js?v=202612211253';
+import * as Bikes from './bikes.js?v=202612211253';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -265,19 +265,19 @@ function setBike(id) {
 // Cyklisterna: förebilder och finurliga gubbar. pass = när du kör om dem, by = när de kör om dig.
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const BOTS = [
-  { name: 'David Goggins', passVoice: { t: "Who's gonna carry the boats?", pitch: 0.45, rate: 0.85 }, tag: '💀 Goggins', shout: 'Stay hard', wkg: 3.5, col: 0x222222, pass: ['Du körde om David Goggins! Han ser glad ut, nu har han någon att jaga.', 'Goggins blir omkörd. Han skriver upp det i sin dagbok.'], by: ['David Goggins drar förbi. Han har inte ens börjat bli trött.', 'Goggins körde om dig. Hans blick säger: ett varv till.'] },
-  { name: 'Andreas Almgren', byVoice: { t: 'Hej då!', lang: 'sv-SE', pitch: 1.1, rate: 1.1 }, passVoice: { t: 'Snyggt kört!', lang: 'sv-SE', pitch: 1.1, rate: 1.05 }, tag: '🏃 Almgren', kind: 'run', vBase: 22, k: 0.05, col: 0xffd84f, pass: ['Du körde om Andreas Almgren! Fast han springer, så det är inte helt rättvist.', 'Almgren blir omkörd. Han spurtar nog ikapp på nästa varv.'], by: ['Andreas Almgren springer om dig! Till fots. I 22 km/h.', 'Almgren springer förbi med lätta steg. Han har inte ens en cykel.', 'Almgren sprang om dig. Det säger en del om farten idag.'] },
-  { name: 'Johannes Høsflot Klæbo', byVoice: { t: 'Ha det bra!', lang: 'nb-NO', pitch: 1.1, rate: 1.05 }, passVoice: { t: 'Imponerende!', lang: 'nb-NO', pitch: 1.1, rate: 1 }, tag: '⛷️ Klæbo', kind: 'ski', vBase: 27, k: 0.035, col: 0xd32f2f, acc: 0x0d47a1, pass: ['Du körde om Johannes Høsflot Klæbo! Han glömde nog valla rullskidorna.', 'Klæbo blir omkörd. Han sparar sig till spurten.'], by: ['Johannes Høsflot Klæbo stakar förbi på rullskidor!', 'Klæbo springer uppför på skidorna och drar ifrån.', 'Klæbo körde om dig. Ingen spurtar som han.'] },
-  { name: 'Kristian Blummenfelt', byVoice: { t: 'Heia heia!', lang: 'nb-NO', pitch: 0.8, rate: 1.05 }, passVoice: { t: 'Wow, strong!', pitch: 0.8, rate: 0.95 }, tag: '🇳🇴 Blummenfelt', wkg: 4.36, cda: 0.25, bike: 'tt', col: 0xd32f2f, pass: ['Du körde om Kristian Blummenfelt?! Han måste ha punkterat.', 'Blummenfelt blir omkörd. Han höjer watten direkt.'], by: ['Kristian Blummenfelt dundrar förbi i 44 km/h på sin tempocykel.', 'Blummenfelt susar förbi i full Ironman-utrustning. Försök hänga på!', 'Det blåser till. Blummenfelt körde om dig i över 40 km/h.'] },
-  { name: 'Arnold Schwarzenegger', byVoice: { t: 'Come on! Pump it up!', pitch: 0.6, rate: 0.8 }, tag: '💪 Arnold', passShout: "I'll be back", voice: { pitch: 0.6, rate: 0.75 }, wkg: 2.9, mass: 112, muscle: true, cigar: true, col: 0x2e7d32, pass: ['Du körde om Arnold Schwarzenegger! Musklerna väger mer än cykeln.', 'Arnold blir omkörd och tuggar irriterat på cigarren.'], by: ['Arnold Schwarzenegger trampar förbi med cigarren i munnen. Varenda muskel jobbar.', 'Arnold körde om dig. Vaderna är större än ditt huvud.'] },
-  { name: 'Mjölksyre-Monstret', byVoice: { t: 'Bränner det i låren?', lang: 'sv-SE', pitch: 0.1, rate: 0.7 }, passVoice: { t: 'Neeeej!', lang: 'sv-SE', pitch: 0.1, rate: 0.6 }, tag: '👹 Mjölksyran', wkg: 3.2, giant: 1.35, col: 0xb71c1c, pass: ['Du körde om Mjölksyre-Monstret! Benen bränner men du vann.', 'Mjölksyre-Monstret blir omkört och vrålar av ilska.'], by: ['Mjölksyre-Monstret kommer ikapp. Känner du hur det bränner i låren?', 'Mjölksyre-Monstret körde om dig. Det är dags att ta tillbaka kontrollen!'] },
-  { name: 'Älg-Åke', byVoice: { t: 'Pling pling! Släpp förbi gubben!', lang: 'sv-SE', pitch: 0.7, rate: 0.9 }, passVoice: { t: 'Ojsan, där for du!', lang: 'sv-SE', pitch: 0.7, rate: 0.9 }, tag: '🫎 Älg-Åke', wkg: 2.3, col: 0x8d6e63, pass: ['Du körde om Älg-Åke. Han har cyklat sedan 1974 och tänker inte sluta.', 'Älg-Åke blir omkörd och tutar med sin gamla ringklocka.'], by: ['Älg-Åke drar förbi på sin 30 år gamla stålcykel. Pinsamt!'] },
-  { name: 'Tant Turbo', byVoice: { t: 'Lite mer fart, gubben!', lang: 'sv-SE', pitch: 1.6, rate: 1.15 }, passVoice: { t: 'Fusk! Du har motor!', lang: 'sv-SE', pitch: 1.6, rate: 1.15 }, tag: '👵 Tant Turbo', wkg: 2.7, col: 0xff4fd8, pass: ['Du körde om Tant Turbo! Hon ropar att hon bara värmer upp.'], by: ['Tant Turbo, 78 år, körde om dig. Med en korg full av bullar.', 'Tant Turbo susar förbi. "Lite mer fart, gubben!"'] },
-  { name: 'Kaffe-Kjell', byVoice: { t: 'Fika sen?', lang: 'sv-SE', pitch: 0.9, rate: 0.95 }, passVoice: { t: 'Nej! Jag spillde kaffet!', lang: 'sv-SE', pitch: 0.9, rate: 1 }, tag: '☕ Kaffe-Kjell', wkg: 2.0, col: 0x6d4c41, pass: ['Du körde om Kaffe-Kjell. Han stannar ändå snart för en fika.', 'Kaffe-Kjell blir omkörd och spiller lite kaffe.'], by: ['Kaffe-Kjell körde om dig. Han har druckit sin fjärde kopp.'] },
-  { name: 'Robot-Rolf', byVoice: { t: 'Bip bop. Omkörning slutförd.', lang: 'sv-SE', pitch: 1.8, rate: 1.2 }, passVoice: { t: 'Fel. Fel. Fel.', lang: 'sv-SE', pitch: 1.8, rate: 1.1 }, tag: '🤖 Robot-Rolf', wkg: 3.0, col: 0x9aa4b2, acc: 0x3ff2e0, pass: ['Du körde om Robot-Rolf! Han piper förvirrat och startar om sig själv.', 'Robot-Rolf blir omkörd. FEL 404: farten hittades inte.'], by: ['Robot-Rolf rullar förbi med exakt samma watt som alltid. Bip bop.', 'Robot-Rolf körde om dig. Han behöver varken mat eller vila.'] },
-  { name: 'Pannkaks-Pelle', byVoice: { t: 'Pannkakskraft!', lang: 'sv-SE', pitch: 1.2, rate: 1.05 }, passVoice: { t: 'Vänta på mig!', lang: 'sv-SE', pitch: 1.2, rate: 1.05 }, tag: '🥞 Pannkaks-Pelle', wkg: 2.5, col: 0xff9a3c, pass: ['Du körde om Pannkaks-Pelle. Han lovar att komma ikapp efter nästa pannkaka.'], by: ['Pannkaks-Pelle körde om dig. Kolhydratladdning fungerar tydligen!'] },
+  { name: 'David Goggins', look: { skin: 0x5a3826, hairStyle: 'bald', beard: 'stubble', hair: 0x141010, eyes: 0x1a120c },  passVoice: { t: "Who's gonna carry the boats?", pitch: 0.45, rate: 0.85 }, tag: '💀 Goggins', shout: 'Stay hard', wkg: 3.5, col: 0x222222, pass: ['Du körde om David Goggins! Han ser glad ut, nu har han någon att jaga.', 'Goggins blir omkörd. Han skriver upp det i sin dagbok.'], by: ['David Goggins drar förbi. Han har inte ens börjat bli trött.', 'Goggins körde om dig. Hans blick säger: ett varv till.'] },
+  { name: 'Andreas Almgren', look: { skin: 0xeec4a2, hair: 0xd8b673, eyes: 0x3d6a8a },  byVoice: { t: 'Hej då!', lang: 'sv-SE', pitch: 1.1, rate: 1.1 }, passVoice: { t: 'Snyggt kört!', lang: 'sv-SE', pitch: 1.1, rate: 1.05 }, tag: '🏃 Almgren', kind: 'run', vBase: 22, k: 0.05, col: 0xffd84f, pass: ['Du körde om Andreas Almgren! Fast han springer, så det är inte helt rättvist.', 'Almgren blir omkörd. Han spurtar nog ikapp på nästa varv.'], by: ['Andreas Almgren springer om dig! Till fots. I 22 km/h.', 'Almgren springer förbi med lätta steg. Han har inte ens en cykel.', 'Almgren sprang om dig. Det säger en del om farten idag.'] },
+  { name: 'Johannes Høsflot Klæbo', look: { skin: 0xebc09c, hair: 0x6b4a2e, eyes: 0x4a6a7a },  byVoice: { t: 'Ha det bra!', lang: 'nb-NO', pitch: 1.1, rate: 1.05 }, passVoice: { t: 'Imponerende!', lang: 'nb-NO', pitch: 1.1, rate: 1 }, tag: '⛷️ Klæbo', kind: 'ski', vBase: 27, k: 0.035, col: 0xd32f2f, acc: 0x0d47a1, pass: ['Du körde om Johannes Høsflot Klæbo! Han glömde nog valla rullskidorna.', 'Klæbo blir omkörd. Han sparar sig till spurten.'], by: ['Johannes Høsflot Klæbo stakar förbi på rullskidor!', 'Klæbo springer uppför på skidorna och drar ifrån.', 'Klæbo körde om dig. Ingen spurtar som han.'] },
+  { name: 'Kristian Blummenfelt', look: { skin: 0xe6b993, hair: 0x5a3d26, beard: 'stubble', eyes: 0x4a5a6a },  byVoice: { t: 'Heia heia!', lang: 'nb-NO', pitch: 0.8, rate: 1.05 }, passVoice: { t: 'Wow, strong!', pitch: 0.8, rate: 0.95 }, tag: '🇳🇴 Blummenfelt', wkg: 4.36, cda: 0.25, bike: 'tt', col: 0xd32f2f, pass: ['Du körde om Kristian Blummenfelt?! Han måste ha punkterat.', 'Blummenfelt blir omkörd. Han höjer watten direkt.'], by: ['Kristian Blummenfelt dundrar förbi i 44 km/h på sin tempocykel.', 'Blummenfelt susar förbi i full Ironman-utrustning. Försök hänga på!', 'Det blåser till. Blummenfelt körde om dig i över 40 km/h.'] },
+  { name: 'Arnold Schwarzenegger', look: { skin: 0xc98d62, hair: 0x2a1c14, hairStyle: 'slick', eyes: 0x3a2a1c, sleeveless: true },  byVoice: { t: 'Come on! Pump it up!', pitch: 0.6, rate: 0.8 }, tag: '💪 Arnold', passShout: "I'll be back", voice: { pitch: 0.6, rate: 0.75 }, wkg: 2.9, mass: 112, muscle: true, cigar: true, col: 0x2e7d32, pass: ['Du körde om Arnold Schwarzenegger! Musklerna väger mer än cykeln.', 'Arnold blir omkörd och tuggar irriterat på cigarren.'], by: ['Arnold Schwarzenegger trampar förbi med cigarren i munnen. Varenda muskel jobbar.', 'Arnold körde om dig. Vaderna är större än ditt huvud.'] },
+  { name: 'Mjölksyre-Monstret', look: { hairStyle: 'bald', eyes: 0xffee00, sleeveless: true },  byVoice: { t: 'Bränner det i låren?', lang: 'sv-SE', pitch: 0.1, rate: 0.7 }, passVoice: { t: 'Neeeej!', lang: 'sv-SE', pitch: 0.1, rate: 0.6 }, tag: '👹 Mjölksyran', wkg: 3.2, giant: 1.35, col: 0xb71c1c, pass: ['Du körde om Mjölksyre-Monstret! Benen bränner men du vann.', 'Mjölksyre-Monstret blir omkört och vrålar av ilska.'], by: ['Mjölksyre-Monstret kommer ikapp. Känner du hur det bränner i låren?', 'Mjölksyre-Monstret körde om dig. Det är dags att ta tillbaka kontrollen!'] },
+  { name: 'Älg-Åke', look: { skin: 0xe8b996, hair: 0xc8c4bc, beard: 'full', eyes: 0x4a6a8a },  byVoice: { t: 'Pling pling! Släpp förbi gubben!', lang: 'sv-SE', pitch: 0.7, rate: 0.9 }, passVoice: { t: 'Ojsan, där for du!', lang: 'sv-SE', pitch: 0.7, rate: 0.9 }, tag: '🫎 Älg-Åke', wkg: 2.3, col: 0x8d6e63, pass: ['Du körde om Älg-Åke. Han har cyklat sedan 1974 och tänker inte sluta.', 'Älg-Åke blir omkörd och tutar med sin gamla ringklocka.'], by: ['Älg-Åke drar förbi på sin 30 år gamla stålcykel. Pinsamt!'] },
+  { name: 'Tant Turbo', look: { skin: 0xf0c8ac, hair: 0xdedad4, hairStyle: 'bun', female: true, eyes: 0x5a7a9a },  byVoice: { t: 'Lite mer fart, gubben!', lang: 'sv-SE', pitch: 1.6, rate: 1.15 }, passVoice: { t: 'Fusk! Du har motor!', lang: 'sv-SE', pitch: 1.6, rate: 1.15 }, tag: '👵 Tant Turbo', wkg: 2.7, col: 0xff4fd8, pass: ['Du körde om Tant Turbo! Hon ropar att hon bara värmer upp.'], by: ['Tant Turbo, 78 år, körde om dig. Med en korg full av bullar.', 'Tant Turbo susar förbi. "Lite mer fart, gubben!"'] },
+  { name: 'Kaffe-Kjell', look: { skin: 0xd9a27c, hair: 0x3a2618, beard: 'mustache' },  byVoice: { t: 'Fika sen?', lang: 'sv-SE', pitch: 0.9, rate: 0.95 }, passVoice: { t: 'Nej! Jag spillde kaffet!', lang: 'sv-SE', pitch: 0.9, rate: 1 }, tag: '☕ Kaffe-Kjell', wkg: 2.0, col: 0x6d4c41, pass: ['Du körde om Kaffe-Kjell. Han stannar ändå snart för en fika.', 'Kaffe-Kjell blir omkörd och spiller lite kaffe.'], by: ['Kaffe-Kjell körde om dig. Han har druckit sin fjärde kopp.'] },
+  { name: 'Robot-Rolf', look: { skin: 0xa8b2bf, hairStyle: 'bald', eyes: 0x3ff2e0 },  byVoice: { t: 'Bip bop. Omkörning slutförd.', lang: 'sv-SE', pitch: 1.8, rate: 1.2 }, passVoice: { t: 'Fel. Fel. Fel.', lang: 'sv-SE', pitch: 1.8, rate: 1.1 }, tag: '🤖 Robot-Rolf', wkg: 3.0, col: 0x9aa4b2, acc: 0x3ff2e0, pass: ['Du körde om Robot-Rolf! Han piper förvirrat och startar om sig själv.', 'Robot-Rolf blir omkörd. FEL 404: farten hittades inte.'], by: ['Robot-Rolf rullar förbi med exakt samma watt som alltid. Bip bop.', 'Robot-Rolf körde om dig. Han behöver varken mat eller vila.'] },
+  { name: 'Pannkaks-Pelle', look: { skin: 0xf2c9a8, hair: 0xb0542c, hairStyle: 'curly', eyes: 0x4a7a5a },  byVoice: { t: 'Pannkakskraft!', lang: 'sv-SE', pitch: 1.2, rate: 1.05 }, passVoice: { t: 'Vänta på mig!', lang: 'sv-SE', pitch: 1.2, rate: 1.05 }, tag: '🥞 Pannkaks-Pelle', wkg: 2.5, col: 0xff9a3c, pass: ['Du körde om Pannkaks-Pelle. Han lovar att komma ikapp efter nästa pannkaka.'], by: ['Pannkaks-Pelle körde om dig. Kolhydratladdning fungerar tydligen!'] },
 ].map((b, i) => {
-  const o = makeRider(b.col, b.acc || (b.bike === 'tt' ? 0xd32f2f : i % 2 ? 0x222222 : 0xffffff), b.bike === 'tt' ? 0x101418 : b.giant ? 0x111111 : [0x8b0000, 0x0d47a1, 0x1b5e20, 0x212121][i % 4], b.kind || b.bike || 'road', { muscle: b.muscle || b.giant, cigar: b.cigar, skin: b.giant ? 0x9c2b2b : undefined, horns: b.giant });
+  const o = makeRider(b.col, b.acc || (b.bike === 'tt' ? 0xd32f2f : i % 2 ? 0x222222 : 0xffffff), b.bike === 'tt' ? 0x101418 : b.giant ? 0x111111 : [0x8b0000, 0x0d47a1, 0x1b5e20, 0x212121][i % 4], b.kind || b.bike || 'road', { muscle: b.muscle || b.giant, cigar: b.cigar, skin: b.giant ? 0x9c2b2b : undefined, horns: b.giant, look: b.look });
   if (b.giant) o.scale.setScalar(b.giant);
   o.add(nameTag(b.tag)); scene.add(o);
   return { ...b, s: 0, d: 0, v: 8, mass: b.mass || 72, lane: [-1.6, -0.4, 0.8, 2.0][i % 4], ph: i * 1.7, obj: o, rel: 0 };
@@ -308,24 +308,26 @@ const sim = { on: false, w: 150 };
 const ride = { on: false, paused: false, t: 0, wk: null, segs: null, segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, draft: false };
 let lastGrade = null, lastGradeT = 0, lastErgT = 0;
 
+const HUD_IDS = ['dash', 'left', 'mapbox', 'riders', 'ctrl', 'chips', 'bottom'];
 let troSnap = null, pbSnap = null, lastHistKey = null, lastStats = null;
 function startRide(w, resume) {
   if (B.status !== 'ok' && !sim.on) { pendingWk = w; pendingResume = resume || null; $('nobike').classList.remove('hidden'); return; }
   keepAwake(); A.initAudio();
   player.mass = S.kg + 9 + BIKE.kg; player.d = 0.5; player.s = 0.5; player.v = 0; world._cam = null;
   Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, brickToast: false, beepIdx: -1, tiz: [0, 0, 0, 0, 0, 0], hrOff: 0, hrCtlT: 0 });
+  ride.st = newStats(); btn('bPause', '⏸', 'Paus');
   ride.cd = resume ? 0 : 3; if (!resume) { $('cd').classList.add('hidden'); }
   minBuf = []; lastGrade = null; pbSnap = { pb: JSON.stringify(PB), pbt: JSON.stringify(PBT) };
   if (resume) {
     const k = resume, rc = k.rec;
     ride.rec = rc.ts.map((t, i) => ({ ts: k.ts0 + t * 1000, p: rc.p[i], c: rc.c[i], hr: rc.hr[i], d: rc.d[i], alt: rc.alt[i] }));
     Object.assign(ride, { t: k.t, segIdx: k.segIdx, segT: k.segT, adj: k.adj, lap: k.lap, segRes: k.segRes, passes: k.passes, fuel: k.fuel, fuelMissed: k.fuelMissed, nextFuel: k.nextFuel, maxMin: k.maxMin, tiz: k.tiz || ride.tiz, hrOff: k.hrOff || 0, auroraToast: k.t > 25 * 60, brickToast: !!k.brickToast });
-    player.d = k.d; player.s = ((k.d % R.L) + R.L) % R.L;
+    player.d = k.d; player.s = ((k.d % R.L) + R.L) % R.L; ride.rec.forEach(x => accStats(ride.st, x));
     log('Fortsätter avbruten åktur från ' + (k.d / 1000).toFixed(1) + ' km');
   }
   placeBots(true);
   ['start'].forEach(id => $(id).classList.add('hidden'));
-  ['hud', 'ctrl', 'chips', 'riders', 'bottom'].forEach(id => $(id).classList.remove('hidden'));
+  HUD_IDS.forEach(id => $(id).classList.remove('hidden')); mapPrep(); leftN = 0;
   $('simbox').classList.toggle('hidden', !sim.on);
   $('wkbar').style.display = w.free ? 'none' : 'block';
   $('bSkip').classList.toggle('hidden', !!w.free);
@@ -353,7 +355,7 @@ function applyTarget(force) {
 function endRide() {
   if (!ride.on) return;
   ride.on = false; A.wind(0); $('fuel').classList.add('hidden'); $('wait').classList.add('hidden'); $('seg').classList.add('hidden');
-  ['hud', 'ctrl', 'chips', 'riders', 'bottom', 'simbox'].forEach(id => $(id).classList.add('hidden'));
+  [...HUD_IDS, 'simbox'].forEach(id => $(id).classList.add('hidden'));
   if (S.ctrl === 'off') { }
   else if (B.cp && B.feat.power) setTargetPower(80);
   else if (B.cp && B.feat.sim) setGrade(0);
@@ -401,7 +403,7 @@ function endRide() {
   if (S.stravaAuto && Strava.connected()) uploadStrava();
 }
 $('bEnd').onclick = endRide;
-$('bPause').onclick = () => { ride.paused = !ride.paused; $('bPause').textContent = ride.paused ? '▶ Fortsätt' : '⏸ Paus'; };
+$('bPause').onclick = () => { ride.paused = !ride.paused; btn('bPause', ride.paused ? '▶' : '⏸', ride.paused ? 'Fortsätt' : 'Paus'); };
 $('bFs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
 $('bErgUp').onclick = () => { ride.adj = +(ride.adj + 0.05).toFixed(2); toast(`Svårighet ${Math.round(ride.adj * 100)} %`); lastGrade = null; if (ride.segs) applyTarget(true); };
 $('bErgDn').onclick = () => { ride.adj = +Math.max(0.3, ride.adj - 0.05).toFixed(2); toast(`Svårighet ${Math.round(ride.adj * 100)} %`); lastGrade = null; if (ride.segs) applyTarget(true); };
@@ -409,14 +411,15 @@ $('bSkip').onclick = () => { if (ride.segs) { ride.segIdx++; ride.segT = 0; if (
 $('bBack').onclick = () => { $('sum').classList.add('hidden'); $('start').classList.remove('hidden'); renderList(); };
 $('simr').oninput = e => { sim.w = +e.target.value; $('simw').textContent = sim.w; };
 addEventListener('keydown', e => { if (!sim.on) return; if (e.key === 'ArrowUp') sim.w = Math.min(600, sim.w + 10); if (e.key === 'ArrowDown') sim.w = Math.max(0, sim.w - 10); $('simr').value = sim.w; $('simw').textContent = sim.w; });
-$('bSound').textContent = A.sound.on ? '🔊 Ljud' : '🔇 Ljud';
+const btn = (id, ic, lb) => { $(id).innerHTML = `${ic}<span class="lb"> ${lb}</span>`; };
+btn('bSound', A.sound.on ? '🔊' : '🔇', 'Ljud');
 $('bSndTest').onclick = async () => {
-  A.initAudio(); if (!A.sound.on) { A.sound.toggle(); $('bSound').textContent = '🔊 Ljud'; }
+  A.initAudio(); if (!A.sound.on) { A.sound.toggle(); btn('bSound', '🔊', 'Ljud'); }
   A.chime(); A.say('Sound check');
   await sleep(500); const l = A.level();
   $('sndRes').textContent = `Ljudet är ${A.state() === 'running' ? 'igång' : 'inte igång (' + A.state() + ')'}. ${l > 0.01 ? 'Hörde du fanfaren? Om inte: kolla volymen och att rätt högtalare är vald.' : 'Ingen signal ut, tryck igen.'}`;
 };
-$('bSound').onclick = () => { A.initAudio(); const on = A.sound.toggle(); $('bSound').textContent = on ? '🔊 Ljud' : '🔇 Ljud'; if (on) A.chime(); log('Ljud: ' + (on ? 'på' : 'av') + ' (' + A.state() + ')'); };
+$('bSound').onclick = () => { A.initAudio(); const on = A.sound.toggle(); btn('bSound', on ? '🔊' : '🔇', 'Ljud'); if (on) A.chime(); log('Ljud: ' + (on ? 'på' : 'av') + ' (' + A.state() + ')'); };
 $('fuel').onclick = () => { ride.fuel++; $('fuel').classList.add('hidden'); toast('👍 Bra! Magen tränas för Ironman'); clearTimeout(fuelTimer); };
 let fuelTimer = 0;
 
@@ -500,7 +503,7 @@ function step(dt) {
     if (b.vBase) { const tgt = ramp * b.vBase / 3.6 * Math.max(0.35, 1 - b.k * Math.max(g, 0)) * (1 + Math.min(0.25, Math.max(-g, 0) * 0.04)) * (1 + 0.04 * Math.sin(ride.t / 23 + b.ph)); b.v += Math.max(-1.5 * dt, Math.min(0.5 * dt, (tgt - b.v) * Math.min(1, dt * 0.6))); b.d += b.v * dt; b.s = ((b.d % R.L) + R.L) % R.L; continue; }
     let bp = ramp * b.wkg * b.mass * (1 + 0.08 * Math.sin(ride.t / 37 + b.ph) + 0.04 * Math.sin(ride.t / 9 + b.ph * 3));
     if (g > 3) bp *= 1.12; if (g < -2.5) bp *= 0.35;
-    stepRider(b, bp, dt, b.cda || 0.33, 0.6);
+    b.pw = bp; stepRider(b, bp, dt, b.cda || 0.33, 0.6);
   }
   stepRider(ghost, S.ftp * S.impct / 100, dt, 0.32);
   // pass
@@ -548,7 +551,8 @@ function step(dt) {
 }
 function sample() {
   const hr = curHR();
-  ride.rec.push({ ts: Date.now(), p: Math.round(live.p), c: Math.round(live.cad), hr: Math.round(hr) || 0, d: player.d, alt: R.elev(player.s) });
+  const x = { ts: Date.now(), p: Math.round(live.p), c: Math.round(live.cad), hr: Math.round(hr) || 0, d: player.d, alt: R.elev(player.s) };
+  ride.rec.push(x); accStats(ride.st, x);
   const z = hrZone(hr); if (z) ride.tiz[z]++;
   minBuf.push(live.p); if (minBuf.length > 60) minBuf.shift(); if (minBuf.length === 60) ride.maxMin = Math.max(ride.maxMin, minBuf.reduce((a, b) => a + b, 0) / 60);
 }
@@ -694,30 +698,64 @@ let toastT = 0;
 function toast(t) { const m = $('msg'); m.textContent = t; m.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => (m.style.opacity = 0), 2800); }
 function zoneColor(f) { return f < .56 ? '#8aa0ff' : f < .76 ? '#3ff2e0' : f < .88 ? '#7dff6a' : f < 1.06 ? '#ffd84f' : f < 1.2 ? '#ff9a3c' : '#ff4f6d'; }
 function chip(dot, txt, state, label) { $(dot).className = 'dot ' + state; $(txt).textContent = label; }
+// ---- dina siffror för åkturen (räknas löpande varje sekund) ----
+function newStats() { return { n: 0, sp: 0, mx: 0, shr: 0, nhr: 0, mhr: 0, roll: [], rs: 0, q: 0, nq: 0, asc: 0, la: null }; }
+function accStats(st, x) {
+  st.n++; st.sp += x.p; st.mx = Math.max(st.mx, x.p);
+  if (x.hr > 0) { st.shr += x.hr; st.nhr++; st.mhr = Math.max(st.mhr, x.hr); }
+  st.roll.push(x.p); st.rs += x.p; if (st.roll.length > 30) st.rs -= st.roll.shift();
+  if (st.roll.length === 30) { st.q += (st.rs / 30) ** 4; st.nq++; }
+  if (st.la != null && x.alt > st.la) st.asc += x.alt - st.la; st.la = x.alt;
+}
+const hexCol = c => '#' + c.toString(16).padStart(6, '0');
+const gradeCol = g => g > 6 ? '#ff4f6d' : g > 3.5 ? '#ff9a3c' : g > 1.5 ? '#ffd84f' : g < -1.5 ? '#3ff2e0' : '#ffffff';
+const durTxt = s => s < 60 ? Math.round(s) + ' s' : s % 60 ? fmt(s) : s >= 3600 && s % 3600 === 0 ? (s / 3600) + ' h' : (s / 60) + ' min';
+const fmtSec = s => { const a = Math.abs(Math.round(s)); return a < 60 ? a + ' s' : fmt(a); };
+let leftN = 0;
 function hud() {
-  const P = live.p, hr = curHR();
-  $('pw').textContent = Math.round(P); $('cad').textContent = Math.round(live.cad); $('hr').textContent = hr ? Math.round(hr) : '–';
-  const hz = hrZone(hr); $('hr').style.color = hz ? HRZC[hz] : '';
-  $('hrs').textContent = hz ? `Z${hz}` + (H.dev && H.status === 'ok' ? ' · band' : B.hrFromBike ? ' · cykel' : '') : '';
+  const P = live.p, hr = curHR(), g = R.grade(player.s), st = ride.st || newStats();
+  // överst: fart, sträcka, höjdmeter, tid
   $('spd').textContent = (player.v * 3.6).toFixed(1);
-  $('spds').textContent = ride.draft ? '🌀 i rygg −32 % luft' : S.spdsrc === 'bike' ? 'cykelns' : B.speed && !sim.on ? `cykeln: ${B.speed.toFixed(1)}` : '';
-  $('dist').textContent = (player.d / 1000).toFixed(2); $('lap').textContent = R.zoneAt(player.s).name;
+  $('dist').textContent = (player.d / 1000).toFixed(2);
+  $('asc').textContent = Math.round(st.asc);
   $('time').textContent = fmt(ride.t);
-  const g = R.grade(player.s); $('grade').textContent = g.toFixed(1) + '%'; $('grade').style.color = g > 4 ? '#ff6b6b' : g > 1.5 ? '#ffd84f' : g < -1.5 ? '#3ff2e0' : '';
-  const gap = wrapD(ghost.s - player.s); $('ghost').textContent = `IM-tempo ${gap > 0 ? '+' : ''}${Math.round(gap)} m`;
+  // watt, W/kg, puls, kadens
+  $('pw').textContent = Math.round(P); $('wkg').textContent = (P / S.kg).toFixed(1) + ' W/kg';
+  $('cad').textContent = Math.round(live.cad); $('hr').textContent = hr ? Math.round(hr) : '–';
+  const hz = hrZone(hr); $('hr').style.color = hz ? HRZC[hz] : '';
+  const ht = $('heart'); if (hr) { ht.classList.add('beat'); ht.style.setProperty('--hb', (60 / hr).toFixed(2) + 's'); } else ht.classList.remove('beat');
+  $('hrs').textContent = hz ? `Z${hz}` + (H.dev && H.status === 'ok' ? ' · band' : B.hrFromBike && !sim.on ? ' · cykel' : '') : 'puls';
+  $('spds').textContent = ride.draft ? '🌀 i rygg −32 % luft' : S.spdsrc === 'bike' ? 'cykelns fart' : '';
+  $('lap').textContent = `Varv ${ride.lap + 1} · ${R.zoneAt(player.s).name}`;
+  const gap = wrapD(ghost.s - player.s); $('ghost').textContent = ride.t > 5 ? `IM-tempo ${gap > 0 ? '+' : ''}${Math.round(gap)} m` : '';
+  // målrutan och förloppsstapeln
+  let tL, tW, tT, tc, prog;
   if (ride.segs) {
     const tw = curTargetW(), s = ride.segs[ride.segIdx];
-    if (s && s[3]?.hrz) { const [lo, hi] = zoneBpm(s[3].hrz); $('target').textContent = `Puls Z${s[3].hrz} ${lo}–${hi} · ${Math.round(tw)} W${hr ? '' : ' (inget pulsband)'}`; }
-    else $('target').textContent = `Mål ${Math.round(tw)} W${B.feat.power && B.cp && S.ctrl !== 'off' ? ' · ERG' : ''}`;
+    const f = s ? (s[1] + (s[2] - s[1]) * (ride.segT / s[0])) : 0.5;
+    if (s && s[3]?.hrz) { const [lo, hi] = zoneBpm(s[3].hrz); tL = `Puls Z${s[3].hrz}`; tW = `${lo}–${hi}`; tT = `≈ ${Math.round(tw)} W${hr ? '' : ' · inget band'}`; tc = HRZC[s[3].hrz]; }
+    else { tL = 'Håll'; tW = `${Math.round(tw)} W`; tT = s ? `i ${fmt(s[0] - ride.segT)}` : ''; tc = zoneColor(f); }
     $('pw').style.color = Math.abs(P - tw) < tw * 0.08 ? '#7dff6a' : P < tw ? '#ffd84f' : '#ff7a7a';
-    const ct = s && s[3] && s[3].cad; $('cad').style.color = ct ? (live.cad >= ct[0] && live.cad <= ct[1] + 3 ? '#7dff6a' : '#ffd84f') : ''; $('cadt').textContent = ct ? `mål ${ct[0]}–${ct[1]}` : (s && s[3]?.txt || '');
-    $('intv').textContent = s ? `${ride.segIdx + 1}/${ride.segs.length} · ${fmt(s[0] - ride.segT)} kvar` : '';
+    const ct = s && s[3] && s[3].cad; $('cad').style.color = ct ? (live.cad >= ct[0] && live.cad <= ct[1] + 3 ? '#7dff6a' : '#ffd84f') : ''; $('cadt').textContent = ct ? `mål ${ct[0]}–${ct[1]}` : 'kadens';
+    $('intv').textContent = s ? `Steg ${ride.segIdx + 1}/${ride.segs.length}` : '';
+    prog = s ? ride.segT / s[0] : 1;
     drawSegs($('wkbar'), ride.segs, ride.segs.slice(0, ride.segIdx).reduce((a, x) => a + x[0], 0) + ride.segT);
   } else if (ride.wk && ride.wk.im) {
     const tw = S.ftp * S.impct / 100, left = Math.max(0, ride.wk.dist - player.d);
-    $('target').textContent = `IM-tempo ${Math.round(tw)} W`; $('pw').style.color = Math.abs(P - tw) < tw * 0.07 ? '#7dff6a' : P < tw ? '#ffd84f' : '#ff7a7a';
-    $('intv').textContent = `${(left / 1000).toFixed(1)} km kvar · ${fmt(left / Math.max(3, player.v))}`; $('cadt').textContent = '';
-  } else { $('target').textContent = S.ctrl !== 'all' ? 'Du växlar själv' : B.feat.sim && B.cp ? 'Backar på cykeln' : B.feat.res && B.cp ? 'Motstånd följer backar' : 'Fri åkning'; $('pw').style.color = ''; $('intv').textContent = ''; $('cadt').textContent = ''; }
+    tL = 'IM-tempo'; tW = `${Math.round(tw)} W`; tT = `${(left / 1000).toFixed(1)} km kvar`; tc = '#ff4fd8';
+    $('pw').style.color = Math.abs(P - tw) < tw * 0.07 ? '#7dff6a' : P < tw ? '#ffd84f' : '#ff7a7a';
+    $('intv').textContent = ''; $('cadt').textContent = 'kadens'; $('cad').style.color = '';
+    prog = player.d / ride.wk.dist;
+  } else {
+    tL = 'Lutning'; tW = `${g >= 0 ? '' : '−'}${Math.abs(g).toFixed(1)} %`; tc = gradeCol(g) === '#ffffff' ? '#7dff6a' : gradeCol(g);
+    tT = S.ctrl !== 'all' ? 'du växlar själv' : B.feat.sim && B.cp ? 'känns i cykeln' : B.feat.res && B.cp ? 'motstånd följer' : 'fri åkning';
+    $('pw').style.color = P > 5 ? zoneColor(P / S.ftp) : ''; $('intv').textContent = ''; $('cadt').textContent = 'kadens'; $('cad').style.color = '';
+    prog = player.s / R.L;
+  }
+  $('tgtL').textContent = tL; $('tgtW').textContent = tW; $('tgtT').textContent = tT; $('tgtBox').style.setProperty('--tc', tc);
+  $('progB').style.width = (Math.max(0, Math.min(1, prog)) * 100).toFixed(1) + '%';
+  // lutning på kartan
+  const ge = $('grade'); ge.textContent = `${g >= 0 ? '' : '−'}${Math.abs(g).toFixed(1)} %`; ge.style.color = gradeCol(g); ge.style.borderColor = gradeCol(g) + '88';
   // status
   if (sim.on) chip('dBike', 'tBike', 'ok', 'Simulator');
   else if (B.status === 'ok') { const f = bikeFresh(); chip('dBike', 'tBike', f ? 'ok' : 'warn', f ? `Cykel · ${Math.round(B.rate / 5)} data/s` : 'Cykel · ingen data'); }
@@ -741,13 +779,111 @@ function hud() {
     const vs = tr && tr[i] != null ? (t - tr[i]) : null;
     $('segT').innerHTML = `${fmt(t)} · ${(left / 1000).toFixed(2)} km kvar${vs != null ? ` · <b style="color:${vs <= 0 ? '#7dff6a' : '#ff8a8a'}">${vs <= 0 ? '−' : '+'}${Math.abs(vs).toFixed(1)} s mot PB</b>` : PB[pbKey(act)] ? ' · PB ' + fmt(PB[pbKey(act)]) : ''}`; $('segB').style.width = Math.min(100, done / len * 100) + '%';
   } else $('seg').classList.add('hidden');
-  // cyklister
-  const list = BOTS.map(b => ({ n: b.tag, g: wrapD(b.s - player.s) })).concat([{ n: 'IM-tempo', g: wrapD(ghost.s - player.s) }]).sort((a, b) => b.g - a.g);
-  const ahead = list.filter(x => x.g > 0).slice(-2), behind = list.filter(x => x.g <= 0).slice(0, 2);
-  $('riders').innerHTML = ahead.map(x => `<div><span>${x.n}</span><span>+${fmtGap(x.g)}</span></div>`).join('') + `<div class="me"><span>Du</span><span>${(player.v * 3.6).toFixed(0)} km/h</span></div>` + behind.map(x => `<div><span>${x.n}</span><span>−${fmtGap(-x.g)}</span></div>`).join('');
+  riderList(P);
+  if (leftN++ % 3 === 0) { leftPanel(st); const dh = $('dash').offsetHeight; if (dh && dh !== hud.dh) { hud.dh = dh; document.documentElement.style.setProperty('--dashH', dh + 'px'); } }
+  drawMap($('map'));
   drawProfile($('profile'));
 }
 const fmtGap = g => g < 1000 ? Math.round(g) + ' m' : (g / 1000).toFixed(1) + ' km';
+// ---- åkare nära dig: tidsavstånd, namn och W/kg ----
+function riderList(P) {
+  const mob = innerWidth < 700 || innerHeight < 500, N = mob ? 2 : innerHeight < 800 ? 3 : 4, v = Math.max(player.v, 3);
+  const list = BOTS.map(b => ({ n: b.tag, c: hexCol(b.col), g: wrapD(b.s - player.s), r: b.vBase ? `${(b.v * 3.6).toFixed(0)}<small>km/h</small>` : `${((b.pw || 0) / b.mass).toFixed(1)}<small>W/kg</small>` }))
+    .concat([{ n: '👻 IM-tempo', c: '#ff4fd8', g: wrapD(ghost.s - player.s), r: `${(S.ftp * S.impct / 100 / S.kg).toFixed(1)}<small>W/kg</small>` }]).sort((a, b) => b.g - a.g);
+  const ahead = list.filter(x => x.g > 0).slice(-N), behind = list.filter(x => x.g <= 0).slice(0, N);
+  const row = x => { const s = x.g / v; return `<div class="rr" style="--rc:${x.c}"><span class="rg ${s > 0 ? 'a' : 'b'}">${s > 0 ? '+' : '−'}${fmtSec(s)}</span><span class="rn">${x.n}</span><span class="rw">${x.r}</span></div>`; };
+  $('rlist').innerHTML = ahead.map(row).join('') + `<div class="rr me"><span class="rg">●</span><span class="rn">${player.name || 'Du'}</span><span class="rw">${(P / S.kg).toFixed(1)}<small>W/kg</small></span></div>` + behind.map(row).join('');
+}
+// ---- vänsterpanelen: passets steg, segment eller Ironman-plan + dina siffror ----
+function leftPanel(st) {
+  const mob = innerWidth < 700 || innerHeight < 500, el = [];
+  let name = ride.wk?.name || '', sub = '', prog = 0;
+  if (ride.segs) {
+    const segs = ride.segs, tot = segs.reduce((a, x) => a + x[0], 0), done = segs.slice(0, ride.segIdx).reduce((a, x) => a + x[0], 0) + ride.segT, F = S.ftp * ride.adj;
+    prog = done / tot; sub = `Klart om ${fmt(tot - done)} · steg ${Math.min(ride.segIdx + 1, segs.length)}/${segs.length}`;
+    const maxR = innerHeight < 420 ? 3 : mob ? 4 : 8, i0 = Math.max(0, ride.segIdx - 1), i1 = Math.min(segs.length, i0 + maxR);
+    for (let i = i0; i < i1; i++) {
+      const s = segs[i], f = (s[1] + s[2]) / 2, info = s[3] || {};
+      const w = info.hrz ? `Z${info.hrz} puls` : s[1] !== s[2] ? `${Math.round(s[1] * F)}→${Math.round(s[2] * F)} W` : `${Math.round(s[1] * F)} W`;
+      const c = info.hrz ? HRZC[info.hrz] : zoneColor(f);
+      if (i === ride.segIdx) el.push(`<div class="sr cur" style="--zc:${c}"><span>${fmt(s[0] - ride.segT)} kvar</span><b>${w}</b>${info.txt || info.cad ? `<em>${info.txt || ''}</em>` : ''}<i class="fill" style="width:${(ride.segT / s[0] * 100).toFixed(1)}%"></i></div>`);
+      else el.push(`<div class="sr${i < ride.segIdx ? ' done' : ''}" style="--zc:${c}"><span>${durTxt(s[0])}</span><b>${w}</b></div>`);
+    }
+    if (i1 < segs.length) el.push(`<div class="sr more">+ ${segs.length - i1} steg till</div>`);
+  } else if (ride.wk?.im) {
+    const left = Math.max(0, ride.wk.dist - player.d), avgV = ride.t > 30 ? player.d / ride.t : Math.max(player.v, 1);
+    prog = player.d / ride.wk.dist; sub = `${(left / 1000).toFixed(1)} km kvar · ca ${fmt(left / Math.max(1, avgV))}`;
+    const nf = ride.nextFuel - ride.t;
+    el.push(`<div class="sr cur" style="--zc:#ffb02e"><span>🍌 Nästa energi</span><b>${fmt(nf)}</b><em>${ride.fuel} av ${ride.fuel + ride.fuelMissed} intag · ${S.carbs} g/h</em></div>`);
+    const gg = wrapD(ghost.s - player.s);
+    el.push(`<div class="sr" style="--zc:#ff4fd8"><span>IM-tempo-skuggan</span><b>${gg > 0 ? '+' : ''}${Math.round(gg)} m</b></div>`);
+    el.push(`<div class="sr" style="--zc:#3ff2e0"><span>Prognos ${ride.wk.dist / 1000} km</span><b>${fmt(ride.wk.dist / Math.max(1, avgV))}</b></div>`);
+  } else {
+    name = R.ROUTE.name; prog = player.s / R.L;
+    sub = `Varv ${ride.lap + 1} · ${(player.s / 1000).toFixed(1)} av ${(R.L / 1000).toFixed(1)} km`;
+  }
+  if (!ride.segs) { // segmenten på banan: avstånd eller pågående tid, och ditt PB
+    const segs = R.SEGMENTS.map(sg => ({ sg, to: ((sg.a - player.s) % R.L + R.L) % R.L })).sort((a, b) => (ride.segActive[b.sg.id] ? 1 : 0) - (ride.segActive[a.sg.id] ? 1 : 0) || a.to - b.to);
+    for (const { sg, to } of segs.slice(0, mob ? (ride.wk?.im ? 1 : 3) : 3)) {
+      const a = ride.segActive[sg.id], pb = PB[pbKey(sg)];
+      el.push(`<div class="sr${a ? ' cur' : ''}" style="--zc:${sg.color}"><span>${sg.icon} ${sg.name}</span><b>${a ? fmt(ride.t - a.t0) : (to / 1000).toFixed(1) + ' km'}</b>${a ? `<em>${pb ? 'PB ' + fmt(pb) : 'Inget PB än'}</em>` : ''}</div>`);
+    }
+  }
+  $('wkName').textContent = name; $('wkSub').textContent = sub; $('wkProg').style.width = (Math.min(1, prog) * 100).toFixed(1) + '%';
+  $('steps').innerHTML = el.join('');
+  const np = st.nq ? Math.pow(st.q / st.nq, 0.25) : st.n ? st.sp / st.n : 0;
+  const cells = [[st.n ? Math.round(st.sp / st.n) : 0, 'snitt W'], [Math.round(np), 'NP W'], [Math.round(st.mx), 'max W'], [ride.t > 5 ? (player.d / ride.t * 3.6).toFixed(1) : '0.0', 'snittfart'], [st.nhr ? Math.round(st.shr / st.nhr) : '–', 'snittpuls'], [Math.round(st.sp / 1000), 'kJ']];
+  $('stats').innerHTML = cells.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+}
+// ---- minikarta: hela banan uppifrån, eller nära med färdriktningen uppåt ----
+const MAP = { mode: localStorage.getItem('nr_mapmode') || 'all', bg: null, pts: null, box: null };
+function mapPrep() {
+  if (MAP.pts) return;
+  const { PX, PZ } = R.raw, n = R.NS, k = Math.max(1, Math.floor(n / 1200)), B0 = R.BOUNDS;
+  MAP.pts = []; for (let i = 0; i < n; i += k) MAP.pts.push([PX[i], PZ[i], i * R.STEP]); MAP.pts.push([PX[0], PZ[0], R.L]);
+  const pad = Math.max(B0.x1 - B0.x0, B0.z1 - B0.z0) * 0.12, box = { x0: B0.x0 - pad, x1: B0.x1 + pad, z0: B0.z0 - pad, z1: B0.z1 + pad }; MAP.box = box;
+  // bakgrund: vatten och land, ritas en gång
+  const N = 220, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), img = x.createImageData(N, N);
+  const land = R.GEOM_IS_OKEN ? [46, 38, 52] : [18, 36, 52], water = [22, 110, 168];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const wx = box.x0 + (i + 0.5) / N * (box.x1 - box.x0), wz = box.z0 + (j + 0.5) / N * (box.z1 - box.z0);
+    const w = R.lakeDepth(wx, wz), q = Math.min(1, w * 2.2), o = (j * N + i) * 4, shore = q > 0.05 && q < 0.6 ? 26 : 0;
+    for (let ch = 0; ch < 3; ch++) img.data[o + ch] = land[ch] + (water[ch] - land[ch]) * q + shore;
+    img.data[o + 3] = 255;
+  }
+  x.putImageData(img, 0, 0); MAP.bg = c;
+  const box2 = $('mapbox'); box2.onclick = () => { MAP.mode = MAP.mode === 'all' ? 'near' : 'all'; localStorage.setItem('nr_mapmode', MAP.mode); drawMap($('map')); };
+}
+function drawMap(c) {
+  if (!MAP.pts) return;
+  const x = c.getContext('2d'), w = c.width, h = c.height; if (!w) return;
+  const box = MAP.box, D = Math.min(2, devicePixelRatio || 1), near = MAP.mode === 'near';
+  $('mapLbl').textContent = near ? 'Nära ⤢' : 'Hela banan ⤢';
+  x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#0b1530'; x.fillRect(0, 0, w, h);
+  const me = R.pos(player.s, player.lane, tmpV2), [tx, tz] = R.tangent(player.s);
+  let sc;
+  if (near) { sc = Math.min(w, h) / 900; x.translate(w / 2, h * 0.6); x.rotate(-Math.PI / 2 - Math.atan2(tz, tx)); x.scale(sc, sc); x.translate(-me.x, -me.z); }
+  else { sc = Math.min(w / (box.x1 - box.x0), h / (box.z1 - box.z0)); x.translate(w / 2, h / 2); x.scale(sc, sc); x.translate(-(box.x0 + box.x1) / 2, -(box.z0 + box.z1) / 2); }
+  x.imageSmoothingEnabled = true; x.drawImage(MAP.bg, box.x0, box.z0, box.x1 - box.x0, box.z1 - box.z0);
+  const lw = px => px * D / sc, P = MAP.pts;
+  const path = (a, b) => { x.beginPath(); let first = true; for (const p of P) { if (p[2] < a || p[2] > b) continue; if (first) { x.moveTo(p[0], p[1]); first = false; } else x.lineTo(p[0], p[1]); } };
+  x.lineJoin = x.lineCap = 'round';
+  path(0, R.L); x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = lw(near ? 9 : 6); x.stroke();
+  x.strokeStyle = 'rgba(235,242,255,.78)'; x.lineWidth = lw(near ? 5 : 3); x.stroke();
+  for (const sg of R.SEGMENTS) { path(sg.a, sg.b); x.strokeStyle = sg.color; x.lineWidth = lw(near ? 5 : 3.2); x.stroke(); }
+  path(0, player.s); x.strokeStyle = 'rgba(63,242,224,.9)'; x.lineWidth = lw(near ? 3 : 2); x.stroke();
+  // start/mål
+  const st0 = R.pos(0.5, 0, tmpV3); x.fillStyle = '#fff'; x.fillRect(st0.x - lw(4), st0.z - lw(4), lw(8), lw(8)); x.fillStyle = '#111'; x.fillRect(st0.x - lw(4), st0.z - lw(4), lw(4), lw(4)); x.fillRect(st0.x, st0.z, lw(4), lw(4));
+  const dot = (s, lane, col, r) => { const p = R.pos(s, lane, tmpV3); x.beginPath(); x.arc(p.x, p.z, lw(r), 0, 6.283); x.fillStyle = col; x.fill(); x.lineWidth = lw(1.2); x.strokeStyle = '#061024'; x.stroke(); };
+  for (const b of BOTS) dot(b.s, b.lane, hexCol(b.col), near ? 4 : 3);
+  dot(ghost.s, ghost.lane, '#ff4fd8', near ? 4 : 3);
+  // du: pil i färdriktningen med glöd
+  x.save(); x.translate(me.x, me.z); x.rotate(Math.atan2(tz, tx) + Math.PI / 2);
+  x.shadowColor = '#3ff2e0'; x.shadowBlur = 14 * D; x.fillStyle = '#3ff2e0'; x.strokeStyle = '#fff'; x.lineWidth = lw(1.5);
+  const a = lw(near ? 9 : 7); x.beginPath(); x.moveTo(0, -a); x.lineTo(a * 0.7, a * 0.75); x.lineTo(0, a * 0.35); x.lineTo(-a * 0.7, a * 0.75); x.closePath(); x.fill(); x.shadowBlur = 0; x.stroke(); x.restore();
+  x.setTransform(1, 0, 0, 1, 0, 0);
+}
+const tmpV2 = new THREE.Vector3(), tmpV3 = new THREE.Vector3();
 
 function drawProfile(c) {
   const x = c.getContext('2d'), w = c.width, h = c.height; if (!w) return; x.clearRect(0, 0, w, h);
@@ -870,7 +1006,9 @@ function renderList() {
 function resize() {
   const w = innerWidth, h = innerHeight; world.resize(w, h);
   const D = Math.min(2, devicePixelRatio || 1);
-  ['wkbar', 'profile'].forEach(id => { const c = $(id); c.width = c.clientWidth * D; c.height = c.clientHeight * D; });
+  ['wkbar', 'profile', 'map'].forEach(id => { const c = $(id), cw = Math.round(c.clientWidth * D), ch = Math.round(c.clientHeight * D); if (c.width !== cw) c.width = cw; if (c.height !== ch) c.height = ch; });
+  const dh = $('dash').offsetHeight; if (dh) document.documentElement.style.setProperty('--dashH', dh + 'px');
+  if (ride.on) hud(); // rita om direkt så att kartan och profilen inte blinkar till tomma
 }
 addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 300));
 
@@ -925,5 +1063,5 @@ function loop() {
   if (IOS && !navigator.bluetooth) setConn('På iPhone: öppna sidan i appen <a href="https://apps.apple.com/app/id1492822055">Bluefy</a> för att kunna ansluta cykeln. Simulatorn fungerar här.', false);
   else if (!navigator.bluetooth) setConn('Den här webbläsaren saknar Bluetooth. Använd Chrome/Edge på datorn eller Bluefy på iPhone.', false);
   requestAnimationFrame(loop);
-  window.__nr = { L: R.L, pos: R.pos, THREE, ride, player, startRide, WORKOUTS, sim, step, sample, hud, world, BOTS }; // för test
+  window.__nr = { live, L: R.L, pos: R.pos, THREE, ride, player, startRide, WORKOUTS, sim, step, sample, hud, world, BOTS }; // för test
 })();

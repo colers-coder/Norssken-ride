@@ -10,4 +10,4 @@ Fjällsjörundan (19,5 km, påhittad) i 3D med three.js: by, sjöar, skog, klät
 
 Banor: Fjällsjörundan, Norrskensnatten, Kustvägen, Ökenkusten och Neonnatten (välj på startsidan). Veckans cykelpass ligger i `plan.js`. Strava-uppladdning kräver en egen Strava API-app (instruktioner på startsidan).
 
-Filer: `index.html` (gränssnitt), `app.js` (Bluetooth, pass, fysik, händelser), `world.js` (3D-världen), `desert.js` (Ökenkustens öken, pyramider och kuststad), `route.js` (banorna), `vendor/` (three.js).
+Filer: `index.html` (gränssnitt och åkvyn: datapanel, minikarta, passets steg och åkare nära dig), `app.js` (Bluetooth, pass, fysik, händelser), `world.js` (3D-världen), `desert.js` (Ökenkustens öken, pyramider och kuststad), `body.js` (åkarnas kroppar: anatomi, ansikten, hår, kläder och skor), `route.js` (banorna), `vendor/` (three.js).
