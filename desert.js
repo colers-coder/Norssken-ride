@@ -430,7 +430,7 @@ function boulevard(world, r) {
   const hm = new THREE.MeshBasicMaterial({ color: 0xfff0c8 }); const hmesh = instM(head, hm, lamps, false); hmesh.userData.keepMat = true; sc.add(hmesh);
   const ptex = H.canvasTex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,214,150,1)'); gr.addColorStop(0.5, 'rgba(255,190,120,0.45)'); gr.addColorStop(1, 'rgba(255,170,100,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   const pm = new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
-  const pmesh = instM(new THREE.PlaneGeometry(11, 11), pm, pools, false); pmesh.receiveShadow = false; pmesh.userData.keepMat = true; sc.add(pmesh);
+  const pmesh = instM(new THREE.PlaneGeometry(11, 11), pm, pools, false); pmesh.receiveShadow = false; pmesh.userData.keepMat = true; pmesh.userData.dynamic = true; sc.add(pmesh);
   world.night.push(ph => { hm.color.setRGB(1, 0.94, 0.78).multiplyScalar(0.7 + ph * 3.2); pm.opacity = ph * 0.6; pmesh.visible = ph > 0.02; });
   // parkerade bilar längs kanten
   const cols = [0xff7eb6, 0x3fd2c7, 0xfff3d6, 0xe8453c, 0x7fb2ff, 0xffd166], lists = cols.map(() => []);

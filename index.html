@@ -74,6 +74,9 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
 #dbg{font-family:ui-monospace,monospace;font-size:11px;opacity:.75;white-space:pre-wrap;margin-top:8px}
 /* ---------- åkvyn: paneler i NORRSKEN-stil ---------- */
 .pnl{position:fixed;z-index:3;background:linear-gradient(165deg,rgba(8,15,38,.8),rgba(22,10,46,.72));border:1px solid rgba(130,200,255,.16);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.35);backdrop-filter:blur(10px) saturate(1.25);-webkit-backdrop-filter:blur(10px) saturate(1.25);overflow:hidden;font-variant-numeric:tabular-nums;pointer-events:none}
+/* svagare grafik: ingen suddig glasbakgrund (kostar mycket när 3D-bilden bakom ändras varje bild) */
+body.lite .pnl,body.lite .chip,body.lite #simbox,body.lite #ctrl button,body.lite .overlay{backdrop-filter:none;-webkit-backdrop-filter:none}
+body.lite .pnl{background:linear-gradient(165deg,rgba(8,15,38,.9),rgba(22,10,46,.84))}body.lite .chip,body.lite #simbox{background:rgba(8,14,34,.86)}
 .pnl::before{content:'';position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,var(--cy),#8f7bff,var(--mg));opacity:.9}
 .pnl small{color:#9fb4d8}
 .lbl{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#9fb4d8}
@@ -276,7 +279,7 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
   <div class="row" style="margin-top:8px">
    <label>Hastighet <select id="spdsrc"><option value="virt">Virtuell (watt + backar)</option><option value="bike">Cykelns egen</option></select></label>
    <label>Motstånd <select id="ctrlmode"><option value="all">Följ backarna (lugnt) + ERG i passen</option><option value="erg">ERG bara i passen</option><option value="off">Du växlar själv</option></select></label>
-   <label>Grafik <select id="quality"><option value="high">Hög</option><option value="low">Snabb</option></select></label>
+   <label>Grafik <select id="quality"><option value="high">Hög (anpassas efter datorn)</option><option value="low">Snabb</option></select></label>
    <label>Energi <input type="number" id="carbs" min="30" max="130"> g kolhydrater/h</label>
    <label>Maxpuls <input type="number" id="maxhr" min="140" max="220"> slag/min</label>
   </div>
@@ -357,6 +360,6 @@ table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px;bord
 </div>
 
 <div class="overlay hidden" id="prof" style="z-index:30"><div class="card" id="profBody" style="max-width:620px"></div></div>
-<script type="module" src="app.js?v=202612211253"></script>
+<script type="module" src="app.js?v=202612211318"></script>
 </body>
 </html>

@@ -5,9 +5,10 @@ import { RenderPass } from './vendor/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from './vendor/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
-import * as R from './route.js?v=202612211253';
-import * as D from './desert.js?v=202612211253';
-import * as BD from './body.js?v=202612211253';
+import { FXAAShader } from './vendor/jsm/shaders/FXAAShader.js';
+import * as R from './route.js?v=202612211318';
+import * as D from './desert.js?v=202612211318';
+import * as BD from './body.js?v=202612211318';
 
 const { smooth } = R;
 const V = () => new THREE.Vector3();
@@ -455,11 +456,21 @@ function makeSky() {
   return m;
 }
 
+// vilket grafikkort som ritar, och vilket kvalitetssteg det klarar från början
+function gpuName(r) { try { const gl = r.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) { return ''; } }
+function startTier(g) {
+  try { const sv = JSON.parse(localStorage.getItem('nrgfx') || 'null'); if (sv && sv.g === g && sv.t >= 0) return sv.t; } catch (e) { /* inget sparat */ }
+  if (/RTX|GTX|Radeon RX|Radeon Pro|Arc\(TM\) A|Arc A\d|Apple M\d/i.test(g)) return 3; // eget grafikkort
+  if (/Intel|Radeon\(TM\) Graphics|Radeon Graphics|Vega|UHD|Iris|SwiftShader|llvmpipe|Basic Render|Mali|Adreno|PowerVR/i.test(g)) return 1; // inbyggd grafik
+  return 2; // iPhone och okända
+}
+
 // ---------- världen ----------
 export class World {
   constructor(canvas, { quality = 'high' } = {}) {
     this.quality = quality; HQ = quality === 'high';
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'high', powerPreference: 'high-performance' });
+    // ingen kantutjämning på själva skärmen: i läget Hög sköter efterbehandlingen den, och annars sparar det kraft
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(devicePixelRatio || 1, quality === 'high' ? 2 : 1.25));
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
@@ -484,6 +495,11 @@ export class World {
       this.composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null }, uV: { value: 0.32 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
         fragmentShader: 'uniform sampler2D tDiffuse; uniform float uV; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv-0.5; c.rgb *= 1.0 - uV*smoothstep(0.25, 0.85, dot(d,d)*2.2); c.rgb = mix(vec3(dot(c.rgb, vec3(0.299,0.587,0.114))), c.rgb, 1.22); gl_FragColor = c; }' }));
       this.composer.addPass(new OutputPass());
+      this.fxaa = new ShaderPass(FXAAShader); this.fxaa.enabled = false; this.composer.addPass(this.fxaa);
+      // blom i lägre upplösning på svagare grafik
+      const bs = this.bloom.setSize.bind(this.bloom); this.bloomScale = 1;
+      this.bloom.setSize = (w, h) => bs(Math.max(32, Math.round(w * this.bloomScale)), Math.max(32, Math.round(h * this.bloomScale)));
+      this.gpu = gpuName(r); this.setTier(startTier(this.gpu));
     }
     this.anim = []; // per-frame callbacks
     this.events = []; // {s, radius, kind, name}
@@ -494,7 +510,7 @@ export class World {
     const steps = [
       ['Terräng', () => this.buildTerrain()], ['Väg', () => this.buildRoad()], ['Sjöar', () => this.buildWater()],
       ['Skog', () => this.buildForest()], ['Byar', () => this.buildVillages()], ['Djur', () => this.buildAnimals()],
-      ['Publik och valv', () => this.buildSegments()], ...(OK ? [['Pyramider', () => D.pyramids(this)]] : []), ['Berg', () => this.buildFarMountains()], ['Båtar', () => this.buildBoats()], ['Gräs och blommor', () => this.buildGrass()], ['Snö', () => this.buildSnow()], ['Ljus och reflexer', () => { upgradeMats(this.scene); this.updateEnv(true); }],
+      ['Publik och valv', () => this.buildSegments()], ...(OK ? [['Pyramider', () => D.pyramids(this)]] : []), ['Berg', () => this.buildFarMountains()], ['Båtar', () => this.buildBoats()], ['Gräs och blommor', () => this.buildGrass()], ['Snö', () => this.buildSnow()], ['Ljus och reflexer', () => { upgradeMats(this.scene); this.updateEnv(true); }], ['Optimerar', () => this.chunkInstances()],
     ];
     return steps.reduce((p, [name, fn], i) => p.then(() => new Promise(res => { onProgress(name, i / steps.length); setTimeout(() => { fn(); res(); }, 16); })), Promise.resolve());
   }
@@ -920,7 +936,7 @@ export class World {
     const headM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshLambertMaterial({ color: SKIN }), people.length);
     const flags = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.6, 0.4), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), people.length);
     people.forEach((p, i) => { body.setColorAt(i, p.col); flags.setColorAt(i, new THREE.Color().setHSL((p.ph / 6.28 + 0.5) % 1, 0.9, 0.55)); p.base = R.pos(p.s, p.lane); const zk = R.zoneAt(p.s).kind; p.base.y = OK && (zk === 'city' || zk === 'beach') ? R.elev(p.s) + 0.16 : terrainHeight(p.base.x, p.base.z) + 0.02; });
-    body.castShadow = true; this.scene.add(body, headM, flags);
+    body.castShadow = true; body.userData.dynamic = headM.userData.dynamic = flags.userData.dynamic = true; this.scene.add(body, headM, flags);
     const mx = new THREE.Matrix4(), q = new THREE.Quaternion();
     this.crowd = { update: (t, playerS) => {
       people.forEach((p, i) => {
@@ -1022,7 +1038,49 @@ export class World {
     this.renderer.toneMappingExposure = 1.05 + ph * 0.25;
   }
 
-  resize(w, h) { this.renderer.setSize(w, h, false); this._w = w; this._h = h; if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); this._pr = this.renderer.getPixelRatio(); } this.camera.aspect = w / h; this.camera.fov = w / h < 1 ? 72 : 58; this.camera.updateProjectionMatrix(); }
+  // Kvalitetssteg i läget Hög. 3 = allt på, 2 = lite lättare, 1 = inbyggd grafik (t.ex. AMD Radeon Graphics), 0 = minsta.
+  // Appen byter steg själv efter hur många bilder per sekund datorn orkar.
+  setTier(t) {
+    if (!this.composer) return false;
+    t = Math.max(0, Math.min(3, t)); if (t === this.tier) return false; this.tier = t;
+    const dpr = devicePixelRatio || 1;
+    this.renderer.setPixelRatio(Math.min(dpr, [dpr >= 2 ? 1 : 0.8, 1, 1.5, 2][t]));
+    const sm = t >= 2 ? 2048 : 1024, sh = this.sun.shadow;
+    if (sh.mapSize.x !== sm) { sh.mapSize.set(sm, sm); if (sh.map) { sh.map.dispose(); sh.map = null; } }
+    const ms = [0, 0, 2, 4][t];
+    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) if (rt.samples !== ms) { rt.samples = ms; rt.dispose(); }
+    this.fxaa.enabled = ms === 0; // billig kantutjämning när den dyra är avstängd
+    this.bloomScale = [0.35, 0.5, 0.75, 1][t];
+    if (this._w) this.resize(this._w, this._h);
+    return true;
+  }
+
+  resize(w, h) { this.renderer.setSize(w, h, false); this._w = w; this._h = h; if (this.composer) { const pr = this.renderer.getPixelRatio(); this.composer.setPixelRatio(pr); this.composer.setSize(w, h); this._pr = pr; this.fxaa.material.uniforms.resolution.value.set(1 / Math.max(1, Math.round(w * pr)), 1 / Math.max(1, Math.round(h * pr))); } this.camera.aspect = w / h; this.camera.fov = w / h < 1 ? 72 : 58; this.camera.updateProjectionMatrix(); }
+
+  // Delar upp stora instansgrupper (skog, buskar, palmer, hus) i rutor så att bara det som syns
+  // framför kameran ritas, både i bilden och i skuggorna. Rutor bortom dimman släcks helt.
+  chunkInstances(cell = 320) {
+    const list = [], mx = new THREE.Matrix4(), p = new THREE.Vector3(), c = new THREE.Color();
+    this.scene.traverse(o => { if (o.isInstancedMesh && !o.userData.dynamic && o.count > 16 && !(this.grassChunks || []).includes(o)) list.push(o); });
+    this.chunks = [];
+    for (const m of list) {
+      m.computeBoundingSphere(); if (!m.boundingSphere || m.boundingSphere.radius < cell * 0.8) { this.chunks.push(m); continue; }
+      const groups = new Map();
+      for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, mx); p.setFromMatrixPosition(mx); const k = Math.floor(p.x / cell) + ',' + Math.floor(p.z / cell); let g = groups.get(k); if (!g) groups.set(k, g = []); g.push(i); }
+      if (groups.size < 2) { this.chunks.push(m); continue; }
+      const parent = m.parent || this.scene;
+      for (const idx of groups.values()) {
+        const n = new THREE.InstancedMesh(m.geometry, m.material, idx.length);
+        idx.forEach((i, j) => { m.getMatrixAt(i, mx); n.setMatrixAt(j, mx); if (m.instanceColor) { m.getColorAt(i, c); n.setColorAt(j, c); } });
+        n.position.copy(m.position); n.quaternion.copy(m.quaternion); n.scale.copy(m.scale);
+        n.castShadow = m.castShadow; n.receiveShadow = m.receiveShadow; n.renderOrder = m.renderOrder; n.layers.mask = m.layers.mask;
+        n.customDepthMaterial = m.customDepthMaterial; n.customDistanceMaterial = m.customDistanceMaterial; n.userData = { ...m.userData };
+        n.computeBoundingSphere(); parent.add(n); this.chunks.push(n);
+      }
+      parent.remove(m);
+    }
+    for (const n of this.chunks) { n.updateMatrixWorld(true); if (!n.boundingSphere) n.computeBoundingSphere(); n.userData.c = n.boundingSphere.center.clone().applyMatrix4(n.matrixWorld); n.userData.r = n.boundingSphere.radius * n.matrixWorld.getMaxScaleOnAxis(); }
+  }
 
   update(t, dt, player, snowAmount) {
     this._ps = player.s;
@@ -1041,6 +1099,7 @@ export class World {
     const k = 1 - Math.exp(-dt * 4);
     this._cam.lerp(cp, k); this._look.lerp(look, k);
     cam.position.copy(this._cam); cam.lookAt(this._look);
+    if (this.chunks) { const far = this.fog.far + 150; for (const n of this.chunks) n.visible = n.userData.c.distanceTo(cam.position) - n.userData.r < far; }
     this.sky.position.copy(cam.position);
     this.mountains.position.set(cam.position.x * 0.9, 0, cam.position.z * 0.9);
     // skuggljus följer spelaren

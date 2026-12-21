@@ -1,13 +1,13 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js?v=202612211253'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js?v=202612211253';
-import { World, makeRider, nameTag, THREE } from './world.js?v=202612211253';
-import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612211253';
-import { PLAN } from './plan.js?v=202612211253';
-import * as Strava from './strava.js?v=202612211253';
-import * as A from './audio.js?v=202612211253';
-import * as Sync from './sync.js?v=202612211253';
-import * as Bikes from './bikes.js?v=202612211253';
+import * as Prof from './profile.js?v=202612211318'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612211318';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612211318';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612211318';
+import { PLAN } from './plan.js?v=202612211318';
+import * as Strava from './strava.js?v=202612211318';
+import * as A from './audio.js?v=202612211318';
+import * as Sync from './sync.js?v=202612211318';
+import * as Bikes from './bikes.js?v=202612211318';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -250,6 +250,7 @@ function stepRider(r, P, dt, cda, maxAcc = Infinity) {
 
 // ---------- värld och cyklister ----------
 const world = new World($('world'), { quality: S.quality });
+document.body.classList.toggle('lite', world.tier == null || world.tier <= 1); // lättare paneler på svagare grafik
 const scene = world.scene;
 const bikeOK = id => Bikes.unlocked(Bikes.byId(id), Bikes.stats(), S.allBikes);
 if (!bikeOK(S.bike || 'road')) S.bike = 'road';
@@ -1044,10 +1045,35 @@ function loop() {
   world.setPhase(phase);
   world.update(T, dt, player, R.elev(player.s) > 165 ? 1 : 0);
   hudAcc += dt; if (ride.on && hudAcc > 0.15) { hudAcc = 0; hud(); }
-  // sänk upplösningen automatiskt om bildfrekvensen blir låg
+  // anpassa grafiken efter datorn
   fpsN++; fpsT += dt;
-  if (fpsT > 3) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; const pr = world.renderer.getPixelRatio(); if (fps < 28 && pr > 1) { world.renderer.setPixelRatio(Math.max(1, pr - 0.25)); resize(); log('Sänkte upplösningen (' + Math.round(fps) + ' fps)'); } }
+  if (fpsT > 2) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; gfxAdapt(fps); }
   requestAnimationFrame(loop);
+}
+
+// Sänk kvaliteten direkt när det hackar, och prova försiktigt att höja igen när det flyter.
+// Ett steg som fick det att hacka provas inte igen under samma körning.
+const GFX = { low: 0, up: 0, lastUp: -1e9, max: 3 };
+function setTier(t, fps) {
+  if (!world.setTier(t)) return;
+  document.body.classList.toggle('lite', world.tier <= 1); resize();
+  log('Grafiksteg ' + world.tier + ' (' + Math.round(fps) + ' bilder/s)');
+  localStorage.setItem('nrgfx', JSON.stringify({ g: world.gpu, t: world.tier }));
+}
+function gfxAdapt(fps) {
+  if (document.hidden || !$('loader').classList.contains('hidden')) return;
+  if (world.tier == null) { // läget Snabb: bara upplösningen
+    const pr = world.renderer.getPixelRatio(); if (fps < 28 && pr > 1) { world.renderer.setPixelRatio(Math.max(1, pr - 0.25)); resize(); log('Sänkte upplösningen (' + Math.round(fps) + ' bilder/s)'); }
+    return;
+  }
+  if (fps < 45) {
+    GFX.up = 0;
+    if (++GFX.low >= 2 || fps < 25) { GFX.low = 0; if (world.tier > 0) { if (T - GFX.lastUp < 40) GFX.max = world.tier - 1; setTier(world.tier - 1, fps); } }
+  } else {
+    GFX.low = 0;
+    if (fps > 56 && world.tier < GFX.max) { GFX.up += 2; if (GFX.up >= 20) { GFX.up = 0; GFX.lastUp = T; setTier(world.tier + 1, fps); } }
+    else GFX.up = 0;
+  }
 }
 
 // ---------- start ----------
