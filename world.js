@@ -6,10 +6,10 @@ import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from './vendor/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 import { FXAAShader } from './vendor/jsm/shaders/FXAAShader.js';
-import * as R from './route.js?v=202612211346';
-import * as D from './desert.js?v=202612211346';
-import * as BD from './body.js?v=202612211346';
-import * as MT from './mats.js?v=202612211346';
+import * as R from './route.js?v=202612211548';
+import * as D from './desert.js?v=202612211548';
+import * as BD from './body.js?v=202612211548';
+import * as MT from './mats.js?v=202612211548';
 
 const { smooth } = R;
 const V = () => new THREE.Vector3();

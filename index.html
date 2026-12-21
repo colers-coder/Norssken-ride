@@ -262,13 +262,13 @@ body.lite .pnl{background:linear-gradient(165deg,rgba(8,15,38,.9),rgba(22,10,46,
   <h2>1. Anslut</h2>
   <div class="row">
    <button class="pri" id="bBike">🚲 Anslut cykeln</button>
-   <button id="bHr">❤ Anslut pulsband</button>
+   <button id="bHr">❤ Anslut puls (band eller klocka)</button>
    <button id="bSim">🎮 Simulator (utan cykel)</button>
    <button id="bSndTest">🔊 Testa ljud</button>
   </div>
   <p class="st" id="sndRes"></p>
   <p class="st" id="conn">Inte ansluten.</p>
-  <p class="st" id="hrhelp" style="opacity:.7">Puls: anslut ett pulsband (t.ex. Garmin HRM). En Garmin-klocka fungerar bara om du slår på "Sänd puls" på klockan.</p>
+  <p class="st" id="hrhelp" style="opacity:.7">Puls: ett pulsband eller en klocka som sänder puls. <b>Garmin:</b> håll in menyknappen på klockan → Sänd puls (Broadcast Heart Rate), tryck sedan Anslut puls och välj klockan. <b>Apple Watch:</b> sänder inte puls själv, men en app som HeartCast, BlueHeart eller ECHO gör iPhonen till pulsgivare. Det fungerar när spelet körs på datorn (inte på samma iPhone).</p>
 
   <h2>2. Du</h2>
   <div class="row">
@@ -342,6 +342,15 @@ body.lite .pnl{background:linear-gradient(165deg,rgba(8,15,38,.9),rgba(22,10,46,
  </div>
 </div>
 
+<!-- AVSLUTA? -->
+<div class="overlay hidden" id="endq" style="z-index:12">
+ <div class="card" style="max-width:480px">
+  <h2 style="margin-top:0">Avsluta åkturen?</h2>
+  <p class="st" id="endqTxt"></p>
+  <div class="row"><button class="pri" id="eqBack">▶ Fortsätt cykla</button><button id="eqSave">■ Avsluta och spara</button><button id="eqDrop" class="dang">🗑 Avsluta utan att spara</button></div>
+ </div>
+</div>
+
 <!-- SUMMERING -->
 <div class="overlay hidden" id="sum">
  <div class="card">
@@ -360,6 +369,6 @@ body.lite .pnl{background:linear-gradient(165deg,rgba(8,15,38,.9),rgba(22,10,46,
 </div>
 
 <div class="overlay hidden" id="prof" style="z-index:30"><div class="card" id="profBody" style="max-width:620px"></div></div>
-<script type="module" src="app.js?v=202612211346"></script>
+<script type="module" src="app.js?v=202612211548"></script>
 </body>
 </html>

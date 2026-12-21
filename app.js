@@ -1,13 +1,13 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js?v=202612211346'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js?v=202612211346';
-import { World, makeRider, nameTag, THREE } from './world.js?v=202612211346';
-import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612211346';
-import { PLAN } from './plan.js?v=202612211346';
-import * as Strava from './strava.js?v=202612211346';
-import * as A from './audio.js?v=202612211346';
-import * as Sync from './sync.js?v=202612211346';
-import * as Bikes from './bikes.js?v=202612211346';
+import * as Prof from './profile.js?v=202612211548'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612211548';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612211548';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612211548';
+import { PLAN } from './plan.js?v=202612211548';
+import * as Strava from './strava.js?v=202612211548';
+import * as A from './audio.js?v=202612211548';
+import * as Sync from './sync.js?v=202612211548';
+import * as Bikes from './bikes.js?v=202612211548';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -315,7 +315,7 @@ function startRide(w, resume) {
   if (B.status !== 'ok' && !sim.on) { pendingWk = w; pendingResume = resume || null; $('nobike').classList.remove('hidden'); return; }
   keepAwake(); A.initAudio();
   player.mass = S.kg + 9 + BIKE.kg; player.d = 0.5; player.s = 0.5; player.v = 0; world._cam = null;
-  Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, brickToast: false, beepIdx: -1, tiz: [0, 0, 0, 0, 0, 0], hrOff: 0, hrCtlT: 0 });
+  Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, brickToast: false, beepIdx: -1, tiz: [0, 0, 0, 0, 0, 0], hrOff: 0, hrCtlT: 0, band: null, bandCand: null, bandSince: 0 });
   ride.st = newStats(); btn('bPause', '⏸', 'Paus');
   ride.cd = resume ? 0 : 3; if (!resume) { $('cd').classList.add('hidden'); }
   minBuf = []; lastGrade = null; pbSnap = { pb: JSON.stringify(PB), pbt: JSON.stringify(PBT) };
@@ -341,6 +341,14 @@ $('nbConn').onclick = async () => { $('nobike').classList.add('hidden'); await c
 $('nbSim').onclick = () => { $('nobike').classList.add('hidden'); sim.on = true; if (pendingWk) startRide(pendingWk, pendingResume); };
 $('nbBack').onclick = () => $('nobike').classList.add('hidden');
 
+const BANDS = [-3, 0, 2.5, 4.5, 6.5], BAND_EDGES = [-2.5, 1.8, 4, 6]; // motståndslägen och lutningsgränser (%)
+const bandIdx = g => { let i = 0; while (i < BAND_EDGES.length && g >= BAND_EDGES[i]) i++; return i; };
+function sendBand(band) {
+  ride.band = band; const g = Math.round(band * ride.adj * 10) / 10; lastGrade = g; lastGradeT = now();
+  if (B.feat.sim) setGrade(g);
+  else if (B.feat.res) { const [mn, mx] = B.resRange; setResistance(mn + (mx - mn) * Math.max(0, Math.min(1, (g + 3) / 14))); }
+  log('Motstånd: backe ' + g + ' %');
+}
 function curTargetW() { if (!ride.segs) return 0; const s = ride.segs[ride.segIdx]; if (!s) return 0; return Math.max(40, (s[1] + (s[2] - s[1]) * (ride.segT / s[0])) * S.ftp * ride.adj + (s[3]?.hrz ? ride.hrOff : 0)); }
 function applyCtrlMode() { // släpp eller ta kontroll över motståndet
   if (!B.cp) return;
@@ -403,7 +411,16 @@ function endRide() {
   $('sum').classList.remove('hidden');
   if (S.stravaAuto && Strava.connected()) uploadStrava();
 }
-$('bEnd').onclick = endRide;
+// Avsluta: fråga först, med möjlighet att fortsätta cykla. Åkturen står still medan du väljer.
+$('bEnd').onclick = () => {
+  if (!ride.on) return;
+  ride.endWasPaused = ride.paused; ride.paused = true; btn('bPause', '▶', 'Fortsätt');
+  $('endqTxt').textContent = `${(player.d / 1000).toFixed(1).replace('.', ',')} km på ${fmt(ride.t)}. Åkturen är pausad medan du bestämmer dig.`;
+  $('endq').classList.remove('hidden');
+};
+$('eqBack').onclick = () => { $('endq').classList.add('hidden'); ride.paused = !!ride.endWasPaused; btn('bPause', ride.paused ? '▶' : '⏸', ride.paused ? 'Fortsätt' : 'Paus'); };
+$('eqSave').onclick = () => { $('endq').classList.add('hidden'); endRide(); };
+$('eqDrop').onclick = () => { $('endq').classList.add('hidden'); endRide(); if (!$('sum').classList.contains('hidden')) discardRide(false); };
 $('bPause').onclick = () => { ride.paused = !ride.paused; btn('bPause', ride.paused ? '▶' : '⏸', ride.paused ? 'Fortsätt' : 'Paus'); };
 $('bFs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
 $('bErgUp').onclick = () => { ride.adj = +(ride.adj + 0.05).toFixed(2); toast(`Svårighet ${Math.round(ride.adj * 100)} %`); lastGrade = null; if (ride.segs) applyTarget(true); };
@@ -515,18 +532,19 @@ function step(dt) {
       if (ride.segIdx >= ride.segs.length) { toast('Passet klart! 🎉'); endRide(); return; }
       applyTarget(true); A.beep(1046, 0.35, 0.25); const n = ride.segs[ride.segIdx]; toast(`${n[3]?.txt ? n[3].txt + ' · ' : ''}${Math.round(n[1] * S.ftp * ride.adj)} W i ${fmt(n[0])}`);
     } else if (s && s[1] !== s[2]) { ergAcc += dt; if (ergAcc > 3) { ergAcc = 0; applyTarget(false); } }
-  } else if (B.cp && !sim.on && S.ctrl === 'all') { // fri åkning: skicka utjämnad lutning, sällan
-    // bara riktiga backar: lutningen delas in i lägen, och läget byts först när det har hållit i sig
-    let avg = 0; for (let k = -5; k <= 10; k++) avg += R.grade(player.s + k * 20); avg /= 16;
-    const band = avg < -2.5 ? -3 : avg < 2 ? 0 : avg < 4 ? 2.5 : avg < 6 ? 4.5 : 6.5;
+  } else if (B.cp && !sim.on && S.ctrl === 'all') { // fri åkning: lutningen i lägen, bara riktiga backar
+    // Lutningen där du cyklar just nu (80 m bakom till 40 m fram), inte nedförsbacken efter krönet.
+    // Tyngre direkt när backen börjar (3 s), lättare först när det har planat ut en stund (8 s).
+    // Lättare läge kräver att lutningen ligger klart under gränsen (0,8 %), så att en backe som pendlar
+    // runt en gräns inte hoppar mellan två lägen.
+    let avg = 0; for (let k = -4; k <= 2; k++) avg += R.grade(player.s + k * 20); avg /= 7;
+    const ci = BANDS.indexOf(ride.band), up = bandIdx(avg), dn = bandIdx(avg + 0.8);
+    const band = BANDS[ci < 0 ? up : up > ci ? up : dn < ci ? dn : ci];
     if (band !== ride.bandCand) { ride.bandCand = band; ride.bandSince = ride.t; }
-    const g = Math.round(band * ride.adj * 10) / 10, t = now();
-    const stable = ride.t - ride.bandSince > 6 || lastGrade === null;
-    if (stable && g !== lastGrade && t - lastGradeT > 15000 || (lastGrade === null && t - lastGradeT > 2000)) {
-      lastGradeT = t; lastGrade = g;
-      if (B.feat.sim) setGrade(g);
-      else if (B.feat.res) { const [mn, mx] = B.resRange; setResistance(mn + (mx - mn) * Math.max(0, Math.min(1, (g + 3) / 14))); }
-    }
+    const held = ride.t - ride.bandSince, since = (now() - lastGradeT) / 1000, cur = ride.band;
+    const change = cur == null || (band > cur ? held > 3 && since > 4 : band < cur && held > 8 && since > 10);
+    if (change && band !== cur) sendBand(band);
+    else if (lastGrade === null && since > 2) sendBand(cur == null ? band : cur); // efter ändrad svårighet eller ny anslutning
   }
   // pulsstyrning: justera watten var 10:e sekund så att pulsen hamnar i zonen
   const cs = ride.segs && ride.segs[ride.segIdx];
@@ -657,8 +675,9 @@ function downloadFIT() {
 }
 $('bFit').onclick = downloadFIT;
 // Släng ett testpass: bort ur historiken och personbästa återställs
-$('bDiscard').onclick = () => {
-  if (!confirm('Släng det här passet? Det tas bort ur historiken och eventuella nya personbästa räknas inte.')) return;
+$('bDiscard').onclick = () => discardRide(true);
+function discardRide(ask) {
+  if (ask && !confirm('Släng det här passet? Det tas bort ur historiken och eventuella nya personbästa räknas inte.')) return;
   const h = JSON.parse(localStorage.getItem('nr_hist') || '[]').filter(x => x.key !== lastHistKey);
   localStorage.setItem('nr_hist', JSON.stringify(h));
   if (pbSnap) {
@@ -671,7 +690,7 @@ $('bDiscard').onclick = () => {
   const up = $('bStrava').textContent.startsWith('✓');
   $('sum').classList.add('hidden'); $('start').classList.remove('hidden'); renderList();
   toast(up ? 'Passet är slängt här. Det finns kvar på Strava, ta bort det där om du vill.' : 'Passet är slängt och sparades inte.');
-};
+}
 let lastSummary = null;
 async function uploadStrava() {
   const out = $('stravaRes'), btn = $('bStrava');
@@ -749,7 +768,7 @@ function hud() {
     prog = player.d / ride.wk.dist;
   } else {
     tL = 'Lutning'; tW = `${g >= 0 ? '' : '−'}${Math.abs(g).toFixed(1)} %`; tc = gradeCol(g) === '#ffffff' ? '#7dff6a' : gradeCol(g);
-    tT = S.ctrl !== 'all' ? 'du växlar själv' : B.feat.sim && B.cp ? 'känns i cykeln' : B.feat.res && B.cp ? 'motstånd följer' : 'fri åkning';
+    tT = S.ctrl !== 'all' ? 'du växlar själv' : (B.feat.sim || B.feat.res) && B.cp ? (ride.band == null ? 'känns i cykeln' : 'cykeln: ' + (ride.band > 0 ? 'backe ' + String(Math.round(ride.band * ride.adj * 10) / 10).replace('.', ',') + ' %' : ride.band < 0 ? 'nedför' : 'plant')) : 'fri åkning';
     $('pw').style.color = P > 5 ? zoneColor(P / S.ftp) : ''; $('intv').textContent = ''; $('cadt').textContent = 'kadens'; $('cad').style.color = '';
     prog = player.s / R.L;
   }
@@ -1089,5 +1108,5 @@ function gfxAdapt(fps) {
   if (IOS && !navigator.bluetooth) setConn('På iPhone: öppna sidan i appen <a href="https://apps.apple.com/app/id1492822055">Bluefy</a> för att kunna ansluta cykeln. Simulatorn fungerar här.', false);
   else if (!navigator.bluetooth) setConn('Den här webbläsaren saknar Bluetooth. Använd Chrome/Edge på datorn eller Bluefy på iPhone.', false);
   requestAnimationFrame(loop);
-  window.__nr = { live, L: R.L, pos: R.pos, THREE, ride, player, startRide, WORKOUTS, sim, step, sample, hud, world, BOTS }; // för test
+  window.__nr = { live, L: R.L, pos: R.pos, THREE, ride, player, startRide, WORKOUTS, sim, step, sample, hud, world, BOTS, B, R }; // för test
 })();
