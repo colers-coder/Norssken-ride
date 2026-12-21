@@ -1,14 +1,14 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js?v=202612211613'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js?v=202612211613';
-import { World, makeRider, nameTag, THREE } from './world.js?v=202612211613';
-import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612211613';
-import { PLAN } from './plan.js?v=202612211613';
-import * as Strava from './strava.js?v=202612211613';
-import * as A from './audio.js?v=202612211613';
-import * as Sync from './sync.js?v=202612211613';
-import * as LB from './board.js?v=202612211613';
-import * as Bikes from './bikes.js?v=202612211613';
+import * as Prof from './profile.js?v=202612211640'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612211640';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612211640';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612211640';
+import { PLAN } from './plan.js?v=202612211640';
+import * as Strava from './strava.js?v=202612211640';
+import * as A from './audio.js?v=202612211640';
+import * as Sync from './sync.js?v=202612211640';
+import * as LB from './board.js?v=202612211640';
+import * as Bikes from './bikes.js?v=202612211640';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1014,14 +1014,30 @@ function renderGarage() { // startsidan: vald cykel + knapp
   $('bGarage').onclick = openGarage;
 }
 let gCat = null, gBike0 = null;
+// Garderoben och garaget: kameran står still. Håll in och dra (mus eller finger) för att vrida runt åkaren,
+// dra upp/ner för att se högre/lägre, och skrolla för att zooma.
+{
+  const cv = $('world'); let drag = null;
+  cv.addEventListener('pointerdown', e => { if (!world.orbit) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; });
+  cv.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id || !world.orbit) return;
+    const o = world.orbit; o.a -= (e.clientX - drag.x) * 0.008; o.h = Math.min(2.4, Math.max(0.4, o.h + (e.clientY - drag.y) * 0.005));
+    drag.x = e.clientX; drag.y = e.clientY;
+  });
+  const end = e => { if (drag && e.pointerId === drag.id) { drag = null; cv.style.cursor = world.orbit ? 'grab' : ''; } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', e => { if (!world.orbit) return; e.preventDefault(); world.orbit.r = Math.min(6, Math.max(2.2, world.orbit.r * (e.deltaY > 0 ? 1.08 : 1 / 1.08))); }, { passive: false });
+}
+function orbitOn(o) { world.orbit = o; const cv = $('world'); cv.style.cursor = 'grab'; cv.style.touchAction = 'none'; }
+function orbitOff() { world.orbit = null; world._cam = null; const cv = $('world'); cv.style.cursor = ''; cv.style.touchAction = ''; }
 function openGarage() {
   gBike0 = BIKE.id; gCat = (Bikes.CATS.find(c => c[2].includes(BIKE.id)) || Bikes.CATS[0])[0];
   renderGarageView(); $('start').classList.add('hidden'); $('garageView').classList.remove('hidden');
-  world.orbit = { a: 1.2, r: 3.6, h: 1.1 };
+  orbitOn({ a: 1.2, r: 3.6, h: 1.1 });
 }
 function closeGarage(keep) {
   if (!keep && BIKE.id !== gBike0) setBike(gBike0);
-  world.orbit = null; world._cam = null;
+  orbitOff();
   $('garageView').classList.add('hidden'); $('start').classList.remove('hidden'); renderGarage();
   if (keep) toast(BIKE.icon + ' ' + BIKE.name + ' vald');
 }
@@ -1082,11 +1098,11 @@ let wDraft = null;
 function openWardrobe() {
   wDraft = kitOf(S.kit); renderWardrobe();
   $('start').classList.add('hidden'); $('wardrobe').classList.remove('hidden');
-  world.orbit = { a: 0.6, r: 3.4, h: 1.25 };
+  orbitOn({ a: 0.6, r: 3.4, h: 1.25 });
 }
 function closeWardrobe(save) {
   if (save) { S.kit = wDraft; saveS(); toast('👕 Sparat i garderoben'); } else rebuildPlayer(S.kit);
-  world.orbit = null; world._cam = null; wDraft = null;
+  orbitOff(); wDraft = null;
   $('wardrobe').classList.add('hidden'); $('start').classList.remove('hidden');
 }
 let wTimer = 0;

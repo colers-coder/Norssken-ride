@@ -6,10 +6,10 @@ import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from './vendor/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 import { FXAAShader } from './vendor/jsm/shaders/FXAAShader.js';
-import * as R from './route.js?v=202612211613';
-import * as D from './desert.js?v=202612211613';
-import * as BD from './body.js?v=202612211613';
-import * as MT from './mats.js?v=202612211613';
+import * as R from './route.js?v=202612211640';
+import * as D from './desert.js?v=202612211640';
+import * as BD from './body.js?v=202612211640';
+import * as MT from './mats.js?v=202612211640';
 
 const { smooth } = R;
 const V = () => new THREE.Vector3();
@@ -1245,7 +1245,7 @@ export class World {
     const back = portrait ? 7.5 : 6.2, upY = portrait ? 2.9 : 2.3;
     let cp, look;
     if (this.orbit) { // garderoben: kameran går runt din åkare
-      const o = this.orbit, pp = player.obj.position; o.a += dt * 0.32;
+      const o = this.orbit, pp = player.obj.position; // står still; du vrider själv genom att dra (app.js)
       const fw = R.tangent(player.s), ang = Math.atan2(fw[0], fw[1]) + o.a;
       const rr = portrait ? o.r * 1.4 : o.r; cp = new THREE.Vector3(pp.x + Math.sin(ang) * rr, pp.y + o.h, pp.z + Math.cos(ang) * rr); look = pp.clone(); look.y += 0.85;
       // panelen täcker vänster del av skärmen: flytta blicken så att åkaren hamnar till höger (eller överst på mobil)
