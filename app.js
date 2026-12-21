@@ -1,13 +1,13 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js?v=202612170029'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js?v=202612170029';
-import { World, makeRider, nameTag, THREE } from './world.js?v=202612170029';
-import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612170029';
-import { PLAN } from './plan.js?v=202612170029';
-import * as Strava from './strava.js?v=202612170029';
-import * as A from './audio.js?v=202612170029';
-import * as Sync from './sync.js?v=202612170029';
-import * as Bikes from './bikes.js?v=202612170029';
+import * as Prof from './profile.js?v=202612211129'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612211129';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612211129';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612211129';
+import { PLAN } from './plan.js?v=202612211129';
+import * as Strava from './strava.js?v=202612211129';
+import * as A from './audio.js?v=202612211129';
+import * as Sync from './sync.js?v=202612211129';
+import * as Bikes from './bikes.js?v=202612211129';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -441,12 +441,12 @@ function events(prevD) {
   for (const ev of world.events) {
     const key = ev.kind + ev.s;
     if (!ride.evDone.has(key) && crossed(prevD, d, ev.s - 70)) {
-      ride.evDone.add(key); toast(({ moose: '🫎 ', crowd: '📣 ', cows: '🐄 ', lighthouse: '🗼 ', sea: '⛵ ' })[ev.kind] + ev.name);
+      ride.evDone.add(key); toast((({ moose: '🫎 ', crowd: '📣 ', cows: '🐄 ', lighthouse: '🗼 ', sea: '⛵ ', camel: '🐪 ', caravan: '🐫 ', pyramid: '🔺 ', sphinx: '🦁 ', oasis: '🌴 ' })[ev.kind] || '✨ ') + ev.name);
       if (ev.kind === 'crowd') { A.cheer(7); setTimeout(() => A.cheer(6), 6500); crowdShout(); }
     }
   }
   const z = R.zoneAt(player.s); if (ride.zone !== z.name) { if (ride.zone) toast('Välkommen till ' + z.name); ride.zone = z.name; }
-  if (!ride.auroraToast && ride.t > 25 * 60) { ride.auroraToast = true; toast('✨ Norrskenet tänds på himlen …'); }
+  if (!ride.auroraToast && ride.t > 25 * 60) { ride.auroraToast = true; toast(R.GEOM_IS_OKEN ? '🌙 Solen går ner – neonljusen tänds i Palmstaden …' : '✨ Norrskenet tänds på himlen …'); }
   if (ride.t > ride.nextFuel) { ride.nextFuel += 20 * 60; $('fuel').textContent = `🍌 Dags att äta: ca ${Math.round(S.carbs / 3)} g kolhydrater + drick. Tryck när du gjort det`; $('fuel').classList.remove('hidden'); A.beep(660, 0.15); A.beep(880, 0.2, 0.22, 0.18); fuelTimer = setTimeout(() => { if (!$('fuel').classList.contains('hidden')) { ride.fuelMissed++; $('fuel').classList.add('hidden'); } }, 90000); }
   for (const b of BOTS) {
     const rel = Math.sign(wrapD(b.s - player.s));
@@ -925,5 +925,5 @@ function loop() {
   if (IOS && !navigator.bluetooth) setConn('På iPhone: öppna sidan i appen <a href="https://apps.apple.com/app/id1492822055">Bluefy</a> för att kunna ansluta cykeln. Simulatorn fungerar här.', false);
   else if (!navigator.bluetooth) setConn('Den här webbläsaren saknar Bluetooth. Använd Chrome/Edge på datorn eller Bluefy på iPhone.', false);
   requestAnimationFrame(loop);
-  window.__nr = { L: R.L, ride, player, startRide, WORKOUTS, sim, step, sample, hud, world, BOTS }; // för test
+  window.__nr = { L: R.L, pos: R.pos, THREE, ride, player, startRide, WORKOUTS, sim, step, sample, hud, world, BOTS }; // för test
 })();

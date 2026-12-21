@@ -15,17 +15,22 @@ export const ROUTES = {
   fjall: { name: 'Fjällsjörundan', desc: '19,5 km: by, sjöar, skog och klättringen Vargberget.', geom: 'fjall', night: false },
   natt: { name: 'Norrskensnatten', desc: 'Fjällsjörundan i natt med norrsken från start.', geom: 'fjall', night: true },
   kust: { name: 'Kustvägen', desc: '≈32 km platt och snabb längs havet. Bra för Ironman-tempo och långpass.', geom: 'kust', night: false },
+  oken: { name: 'Ökenkusten', desc: '≈29 km: sanddyner, en oas, klättringen upp till pyramiderna och strandboulevarden i Palmstaden.', geom: 'oken', night: false },
+  neon: { name: 'Neonnatten', desc: 'Ökenkusten på natten: stjärnhimmel, månsken och neonljus i Palmstaden.', geom: 'oken', night: true },
 };
 let rid = 'fjall'; try { rid = localStorage.getItem('nr_route') || 'fjall'; } catch (e) { }
 if (!ROUTES[rid]) rid = 'fjall';
 export const ROUTE = { id: rid, ...ROUTES[rid] };
 const GEOM = ROUTE.geom;
 export const GEOM_IS_KUST = GEOM === 'kust';
+export const GEOM_IS_OKEN = GEOM === 'oken';
+export const GEOM_ID = GEOM;
+const HAS_SEA = GEOM === 'kust' || GEOM === 'oken';
 
 // ---- vägens form i planet ----
-const R = rng(GEOM === 'kust' ? 23 : 11);
+const R = rng(GEOM === 'kust' ? 23 : GEOM === 'oken' ? 37 : 11);
 const ctrl = [];
-const NC = GEOM === 'kust' ? 30 : 22, RX = GEOM === 'kust' ? 5800 : 3500, RZ = GEOM === 'kust' ? 4100 : 2500, JIT = GEOM === 'kust' ? 0.16 : 0.24;
+const NC = { kust: 30, oken: 26 }[GEOM] || 22, RX = { kust: 5800, oken: 5000 }[GEOM] || 3500, RZ = { kust: 4100, oken: 3400 }[GEOM] || 2500, JIT = { kust: 0.16, oken: 0.2 }[GEOM] || 0.24;
 for (let i = 0; i < NC; i++) {
   const a = (i / NC) * Math.PI * 2;
   const rr = 1 + (R() - 0.5) * JIT;
@@ -57,7 +62,11 @@ const KN_KUST = [
   [0, 18], [0.05, 19], [0.1, 24], [0.14, 20], [0.2, 17], [0.26, 18], [0.32, 22], [0.37, 19], [0.42, 26], [0.45, 45], [0.48, 68], [0.5, 80],
   [0.53, 58], [0.58, 30], [0.64, 24], [0.7, 30], [0.76, 22], [0.82, 26], [0.88, 20], [0.94, 19],
 ];
-const KN = GEOM === 'kust' ? KN_KUST : KN_FJALL;
+const KN_OKEN = [
+  [0, 17], [0.04, 17], [0.08, 19], [0.12, 26], [0.16, 22], [0.2, 31], [0.24, 27], [0.28, 36], [0.32, 30], [0.36, 26], [0.4, 21], [0.43, 22],
+  [0.455, 30], [0.48, 58], [0.505, 90], [0.53, 112], [0.55, 118], [0.58, 116], [0.61, 92], [0.64, 60], [0.67, 32], [0.7, 18], [0.76, 17], [0.82, 18], [0.88, 17], [0.94, 17],
+];
+const KN = GEOM === 'kust' ? KN_KUST : GEOM === 'oken' ? KN_OKEN : KN_FJALL;
 const ELEV = new Float32Array(NS);
 {
   const n = KN.length;
@@ -96,7 +105,14 @@ export function tangent(s) { const [a] = idx(s); return [TX[a], TZ[a]]; }
 export const raw = { PX, PZ, TX, TZ, ELEV };
 
 // ---- zoner, sjöar och segment ----
-export const ZONES = GEOM === 'kust' ? [
+export const ZONES = GEOM === 'oken' ? [
+  { name: 'Palmstaden', kind: 'city', a: 0.88, b: 0.07 },
+  { name: 'Sanddynerna', kind: 'desert', a: 0.07, b: 0.37 },
+  { name: 'Oasen', kind: 'oasis', a: 0.37, b: 0.45 },
+  { name: 'Pyramiderna', kind: 'pyramid', a: 0.45, b: 0.62 },
+  { name: 'Ökenvägen', kind: 'desert', a: 0.62, b: 0.69 },
+  { name: 'Strandboulevarden', kind: 'beach', a: 0.69, b: 0.88 },
+] : GEOM === 'kust' ? [
   { name: 'Hamnbyn', kind: 'village', a: 0.96, b: 0.06 },
   { name: 'Strandvägen', kind: 'lake', a: 0.06, b: 0.38 },
   { name: 'Tallheden', kind: 'forest', a: 0.38, b: 0.6 },
@@ -115,7 +131,11 @@ export function zoneAt(s) {
   return ZONES[0];
 }
 // ordning: [spurt, tempo, klättring]
-export const SEGMENTS = GEOM === 'kust' ? [
+export const SEGMENTS = GEOM === 'oken' ? [
+  { id: 'oken_spurt', name: 'Neonspurten', kind: 'sprint', a: 0.915 * L, b: 0.932 * L, color: '#ff4fd8', icon: '⚡' },
+  { id: 'oken_tt', name: 'Strandboulevarden', kind: 'tt', a: 0.70 * L, b: 0.86 * L, color: '#3ff2e0', icon: '⏱' },
+  { id: 'oken_klatt', name: 'Faraos backe', kind: 'climb', a: 0.445 * L, b: 0.552 * L, color: '#ffb02e', icon: '⛰' },
+] : GEOM === 'kust' ? [
   { id: 'kust_spurt', name: 'Hamnspurten', kind: 'sprint', a: 0.025 * L, b: 0.037 * L, color: '#3ddc84', icon: '⚡' },
   { id: 'kust_tt', name: 'Strand-TT 10 km', kind: 'tt', a: 0.07 * L, b: 0.07 * L + 10000, color: '#4fa8ff', icon: '⏱' },
   { id: 'kust_klatt', name: 'Fyrbacken', kind: 'climb', a: 0.42 * L, b: 0.5 * L, color: '#ff5a4f', icon: '⛰' },
@@ -125,7 +145,9 @@ export const SEGMENTS = GEOM === 'kust' ? [
   { id: 'varg', name: 'Vargberget', kind: 'climb', a: 0.415 * L, b: 0.565 * L, color: '#ff5a4f', icon: '⛰' },
 ];
 // sjöar: centrum längs vägen (andel), sidoförskjutning (m, + = höger), halvaxlar längs/tvärs
-export const LAKES = GEOM === 'kust' ? [
+export const LAKES = GEOM === 'oken' ? [
+  { f: 0.41, off: 140, ra: 230, rb: 110 },
+] : GEOM === 'kust' ? [
   { f: 0.75, off: 650, ra: 600, rb: 300 },
 ] : [
   { f: 0.21, off: 330, ra: 1100, rb: 260 },
@@ -133,21 +155,21 @@ export const LAKES = GEOM === 'kust' ? [
   { f: 0.865, off: 380, ra: 650, rb: 260 },
 ];
 // djur och händelser (andel av varvet, sidoförskjutning)
-export const MOOSE = GEOM === 'kust' ? [{ f: 0.45, off: 16 }, { f: 0.57, off: -18 }] : [{ f: 0.385, off: 15 }, { f: 0.685, off: -17 }, { f: 0.79, off: 22 }];
-export const COWS = GEOM === 'kust' ? [0.62, 0.92] : [0.77, 0.94];
+export const MOOSE = GEOM === 'oken' ? [{ f: 0.2, off: 30 }, { f: 0.31, off: -34 }, { f: 0.65, off: 28 }] : GEOM === 'kust' ? [{ f: 0.45, off: 16 }, { f: 0.57, off: -18 }] : [{ f: 0.385, off: 15 }, { f: 0.685, off: -17 }, { f: 0.79, off: 22 }];
+export const COWS = GEOM === 'kust' ? [0.62, 0.92] : GEOM === 'oken' ? null : [0.77, 0.94];
 export const PB_PREFIX = GEOM === 'fjall' ? '' : GEOM + ':';
 for (const lk of LAKES) {
   const s = lk.f * L; const p = pos(s, lk.off); const [tx, tz] = tangent(s);
   lk.x = p.x; lk.z = p.z; lk.tx = tx; lk.tz = tz;
 }
 // havet (Kustvägen): allt utanför vägen inom en vinkelsektor
-const SEA = GEOM === 'kust' ? (() => {
+const SEA = HAS_SEA ? (() => {
   let cx = 0, cz = 0; for (let i = 0; i < NS; i++) { cx += PX[i]; cz += PZ[i]; } cx /= NS; cz /= NS;
   const NB = 720, rad = new Float32Array(NB).fill(0);
   const ang = (x, z) => ((Math.atan2(z - cz, x - cx) / (Math.PI * 2)) % 1 + 1) % 1;
   for (let i = 0; i < NS; i++) { const b = Math.floor(ang(PX[i], PZ[i]) * NB) % NB; rad[b] = Math.max(rad[b], Math.hypot(PX[i] - cx, PZ[i] - cz)); }
   for (let pass = 0; pass < 3; pass++) for (let b = 0; b < NB; b++) if (!rad[b]) rad[b] = Math.max(rad[(b + 1) % NB], rad[(b - 1 + NB) % NB]);
-  const i0 = Math.floor(0.06 * NS), i1 = Math.floor(0.38 * NS);
+  const [f0, f1] = GEOM === 'oken' ? [0.68, 0.97] : [0.06, 0.38]; const i0 = Math.floor(f0 * NS), i1 = Math.floor(f1 * NS);
   return { cx, cz, NB, rad, ang, a0: ang(PX[i0], PZ[i0]), a1: ang(PX[i1], PZ[i1]) };
 })() : null;
 function seaDepth(x, z) {
