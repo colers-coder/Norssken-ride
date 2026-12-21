@@ -6,10 +6,10 @@ import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from './vendor/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 import { FXAAShader } from './vendor/jsm/shaders/FXAAShader.js';
-import * as R from './route.js?v=202612211338';
-import * as D from './desert.js?v=202612211338';
-import * as BD from './body.js?v=202612211338';
-import * as MT from './mats.js?v=202612211338';
+import * as R from './route.js?v=202612211346';
+import * as D from './desert.js?v=202612211346';
+import * as BD from './body.js?v=202612211346';
+import * as MT from './mats.js?v=202612211346';
 
 const { smooth } = R;
 const V = () => new THREE.Vector3();
@@ -351,6 +351,59 @@ function addCigar(g, HP) {
   g.userData.tip = tip;
 }
 // Löpare och skidåkare (rullskidor på vägen)
+// ---------- publik ----------
+// Vanliga människor i vardagskläder. Fjällen: långbyxor och långärmat, Ökenkusten: shorts och linne.
+function spectatorLooks() {
+  const H = BD.HAIR, warm = OK;
+  const base = [
+    { skin: 0xe8b894, hair: H.blond, hairStyle: 'short', jersey: 0x2a5bd7, shorts: 0x2c3e66 },
+    { skin: 0xc68a5e, hair: H.dark, hairStyle: 'bun', female: true, jersey: 0xe8453c, shorts: 0x1d1f24 },
+    { skin: 0x8d5a3b, hair: H.black, hairStyle: 'curly', jersey: 0xf2c230, shorts: 0x3a4f7a },
+    { skin: 0xf0c8a8, hair: H.ginger, hairStyle: 'short', beard: 'full', jersey: 0x2f8f5b, shorts: 0x4a4038 },
+    { skin: 0xd9a27a, hair: H.brown, hairStyle: 'bun', female: true, jersey: 0xf4f1ea, shorts: 0x2d3b5e },
+    { skin: 0x6b4630, hair: H.black, hairStyle: 'bald', beard: 'stubble', jersey: 0xff7a1a, shorts: 0x22252b },
+    { skin: 0xeec3a0, hair: H.grey, hairStyle: 'short', jersey: 0x7a2d8f, shorts: 0x34302c },
+    { skin: 0xb27650, hair: H.dark, hairStyle: 'slick', female: true, jersey: 0x24b5a8, shorts: 0x1a2a44 },
+  ];
+  return base.map(b => BD.makeLook({ ...b, kit: warm ? 'run' : 'ski', accent: b.jersey, glove: b.skin, sock: warm ? b.skin : b.shorts, shoe: [0xf2f2f2, 0x2a2a2e, 0x6b4a32][Math.round(b.skin) % 3] }));
+}
+// pose 0: armarna rakt upp, pose 1: händerna ihop ovanför huvudet (de växlar så att publiken hejar)
+function spectatorGeo(look, pose) {
+  BD.setLOD(0.45);
+  const P = (x, y, z) => new THREE.Vector3(x, y, z), parts = [];
+  const add = (geo, a, b, fwd) => parts.push([geo, BD.matB(a, b, fwd)]);
+  const ball = (c, r, p) => parts.push([BD.ballGeo(c, r, 8, 6), new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)]);
+  for (const sx of [-1, 1]) {
+    const hip = P(sx * 0.1, 0.92, 0), knee = P(sx * 0.105, 0.49, 0.025), ank = P(sx * 0.11, 0.09, 0);
+    add(BD.thighGeo(look, -sx), hip, knee, BD.limbFwd(hip, knee).clone()); add(BD.shinGeo(look, -sx), knee, ank, BD.limbFwd(knee, ank).clone()); ball(look.kit === 'ski' ? look.cS : look.cSkin, 0.05, knee);
+    const shoe = BD.shoeGeo(look, 'run'); parts.push([shoe, new THREE.Matrix4().makeTranslation(ank.x, ank.y - 0.075, ank.z + 0.1)]);
+  }
+  const hc = P(0, 0.92, 0), SH = P(0, 1.44, 0); add(BD.torsoGeo(look), hc, SH, BD.torsoFwd(hc, SH).clone());
+  const hd = P(0, SH.y + 0.2, 0.04), n0 = P(0, SH.y + 0.03, 0), n1 = P(0, hd.y - 0.075, hd.z - 0.035);
+  add(BD.neckGeo(look), n0, n1, BD.torsoFwd(n0, n1).clone());
+  parts.push([BD.headGeo(look), new THREE.Matrix4().compose(hd, new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.12, 0, 0)), new THREE.Vector3(1, 1, 1))]);
+  for (const sx of [-1, 1]) {
+    const sh = P(sx * 0.168, SH.y - 0.035, -0.01);
+    const el = pose === 0 ? P(sx * 0.27, SH.y + 0.21, 0.02) : P(sx * 0.3, SH.y + 0.12, 0.08);
+    const hand = pose === 0 ? P(sx * 0.31, SH.y + 0.47, 0.05) : P(sx * 0.07, SH.y + 0.4, 0.12);
+    add(BD.upperArmGeo(look, -sx), sh, el, P(0, 0, 1)); add(BD.forearmGeo(look), el, hand, P(0, 0, 1)); ball(look.kit === 'ski' ? look.cJ : look.cSkin, 0.034, el);
+    const dir = hand.clone().sub(el).normalize(), hf = hand.clone().addScaledVector(dir, 0.085); add(BD.handGeo(look), hand, hf, P(0, 0, 1));
+  }
+  const g = BD.mergeParts(parts); BD.setLOD(1); return g;
+}
+// långt bort: en enkel figur med samma färger (cirka 150 trianglar)
+function spectatorFarGeo(look) {
+  const col = c => new THREE.Color(c[0], c[1], c[2]).getHex();
+  const g = merge([
+    [new THREE.BoxGeometry(0.13, 0.84, 0.15), col(look.cS), M4(-0.1, 0.5, 0)], [new THREE.BoxGeometry(0.13, 0.84, 0.15), col(look.cS), M4(0.1, 0.5, 0)],
+    [new THREE.CylinderGeometry(0.19, 0.16, 0.56, 8), col(look.cJ), M4(0, 1.18, 0, 0, 0, 0, 1, 1, 0.62)],
+    [new THREE.SphereGeometry(0.105, 8, 6), col(look.cSkin), M4(0, 1.62, 0.02, 0, 0, 0, 0.9, 1.1, 1)],
+    [new THREE.SphereGeometry(0.11, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), col(look.cHair), M4(0, 1.645, 0.0)],
+    [new THREE.CylinderGeometry(0.045, 0.04, 0.62, 6), col(look.cJ), M4(-0.27, 1.62, 0.02, 0, 0, 0.18)], [new THREE.CylinderGeometry(0.045, 0.04, 0.62, 6), col(look.cJ), M4(0.27, 1.62, 0.02, 0, 0, -0.18)],
+  ]);
+  return g;
+}
+
 function makeAthlete(kind, jersey, accent, opts = {}) {
   const g = new THREE.Group();
   const mat = c => new THREE.MeshLambertMaterial({ color: c }), mDark = mat(0x111111), mA = mat(accent);
@@ -995,22 +1048,36 @@ export class World {
     const addCrowd = (a, b, step) => { for (let s = a; s < b; s += step) for (const side of [-1, 1]) if (rnd() < 0.8) people.push({ s: s + rnd() * step, lane: side * (5.2 + rnd() * 2.6), ph: rnd() * 6.28, col: new THREE.Color().setHSL(rnd(), 0.75, 0.5) }); };
     const climb = R.SEGMENTS[2], spr = R.SEGMENTS[0];
     addCrowd(climb.b - 700, climb.b + 30, 3.2); addCrowd(spr.b - 120, spr.b + 20, 3);
-    const body = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.22, 0.8, 3, 6), new THREE.MeshLambertMaterial(), people.length);
-    const headM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshLambertMaterial({ color: SKIN }), people.length);
+    // Publiken: riktiga människor (kroppsdelarna från body.js i lägre detaljnivå) i två hejarställningar
+    // som växlar, så att armarna rör sig. Långt bort används en enkel figur.
+    const looks = spectatorLooks(), N = looks.length, cap = 90;
+    const near = looks.map(lk => [0, 1].map(pose => { const m = new THREE.InstancedMesh(spectatorGeo(lk, pose), bodyMat(), cap); m.count = 0; m.castShadow = true; m.frustumCulled = false; m.userData.dynamic = m.userData.keepMat = true; this.scene.add(m); return m; }));
+    const far = looks.map(lk => { const m = new THREE.InstancedMesh(spectatorFarGeo(lk), bodyMat(), people.length); m.count = 0; m.frustumCulled = false; m.userData.dynamic = m.userData.keepMat = true; this.scene.add(m); return m; });
     const flags = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.6, 0.4), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), people.length);
-    people.forEach((p, i) => { body.setColorAt(i, p.col); flags.setColorAt(i, new THREE.Color().setHSL((p.ph / 6.28 + 0.5) % 1, 0.9, 0.55)); p.base = R.pos(p.s, p.lane); const zk = R.zoneAt(p.s).kind; p.base.y = OK && (zk === 'city' || zk === 'beach') ? R.elev(p.s) + 0.16 : terrainHeight(p.base.x, p.base.z) + 0.02; });
-    body.castShadow = true; body.userData.dynamic = headM.userData.dynamic = flags.userData.dynamic = true; this.scene.add(body, headM, flags);
-    const mx = new THREE.Matrix4(), q = new THREE.Quaternion();
+    people.forEach((p, i) => {
+      flags.setColorAt(i, new THREE.Color().setHSL((p.ph / 6.28 + 0.5) % 1, 0.9, 0.55)); p.base = R.pos(p.s, p.lane);
+      const zk = R.zoneAt(p.s).kind; p.base.y = OK && (zk === 'city' || zk === 'beach') ? R.elev(p.s) + 0.16 : terrainHeight(p.base.x, p.base.z) + 0.02;
+      const [tx, tz] = R.tangent(p.s), side = Math.sign(p.lane); p.yaw = Math.atan2(side * tz, -side * tx) + (rnd() - 0.5) * 0.7; // vända mot vägen
+      p.v = i % N; p.flag = rnd() < 0.3; p.sc = 0.94 + rnd() * 0.12;
+    });
+    flags.userData.dynamic = true; flags.frustumCulled = false; flags.count = 0; this.scene.add(flags);
+    const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pv = V(), sv = V(), hv = V();
     this.crowd = { update: (t, playerS) => {
-      people.forEach((p, i) => {
-        const near = Math.abs(((p.s - playerS + R.L * 1.5) % R.L) - R.L / 2) < 70;
-        const j = near ? Math.max(0, Math.sin(t * 9 + p.ph)) * 0.35 : Math.max(0, Math.sin(t * 1.5 + p.ph)) * 0.04;
-        mx.makeTranslation(p.base.x, p.base.y + 0.62 + j, p.base.z); body.setMatrixAt(i, mx);
-        mx.makeTranslation(p.base.x, p.base.y + 1.28 + j, p.base.z); headM.setMatrixAt(i, mx);
-        q.setFromEuler(new THREE.Euler(0, t * (near ? 6 : 1) + p.ph, 0));
-        mx.compose(new THREE.Vector3(p.base.x, p.base.y + 1.75 + j + (near ? Math.sin(t * 12 + p.ph) * 0.2 : 0), p.base.z), q, new THREE.Vector3(1, 1, 1)); flags.setMatrixAt(i, mx);
-      });
-      body.instanceMatrix.needsUpdate = headM.instanceMatrix.needsUpdate = flags.instanceMatrix.needsUpdate = true;
+      for (const a of near) { a[0].count = a[1].count = 0; } for (const m of far) m.count = 0; flags.count = 0;
+      for (const p of people) {
+        const ds = Math.abs(((p.s - playerS + R.L * 1.5) % R.L) - R.L / 2), close = ds < 70;
+        const j = close ? Math.max(0, Math.sin(t * 9 + p.ph)) * 0.22 : Math.max(0, Math.sin(t * 1.5 + p.ph)) * 0.03;
+        pv.set(p.base.x, p.base.y + j, p.base.z); e.set(0, p.yaw, 0); q.setFromEuler(e); sv.setScalar(p.sc); mx.compose(pv, q, sv);
+        if (close) { const set = near[p.v], m = set[Math.sin(t * 7 + p.ph) > 0 ? 0 : 1]; if (m.count < cap) m.setMatrixAt(m.count++, mx); else far[p.v].setMatrixAt(far[p.v].count++, mx); }
+        else far[p.v].setMatrixAt(far[p.v].count++, mx);
+        if (p.flag && ds < 400) { // flagga i höger hand
+          hv.set(0.3 * p.sc, 1.95 * p.sc, 0.05).applyQuaternion(q).add(pv);
+          e.set(0, p.yaw + (close ? Math.sin(t * 6 + p.ph) * 0.9 : 0.4), 0); q.setFromEuler(e); mx.compose(hv, q, sv.setScalar(1)); flags.setMatrixAt(flags.count++, mx);
+        }
+      }
+      for (const a of near) for (const m of a) m.instanceMatrix.needsUpdate = true;
+      for (const m of far) m.instanceMatrix.needsUpdate = true;
+      flags.instanceMatrix.needsUpdate = true;
     } };
     this.events.push({ s: climb.b - 650, kind: 'crowd', name: R.GEOM_ID === 'fjall' ? 'Publiken på Vargberget hejar på dig!' : `Publiken i ${climb.name} hejar på dig!` });
     if (OK) return D.climbTop(this, climb);

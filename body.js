@@ -17,10 +17,19 @@ const C = hex => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
+// Detaljnivå: 1 = full (åkarna), lägre för publiken (färre ringar och hörn per ring)
+let LOD = 1;
+export function setLOD(k) { LOD = k; }
+
 // Loft: tvärsnitt längs lokal y (-0,5 vid t = 0 till 0,5 vid t = 1). Samma t två gånger = skarp färgkant.
 // shape(t, a) -> [x, z], center(t) -> [x, z] (mot den krymper ändlocken), color(t, a) -> [r, g, b]
 function loft({ ts, seg = 16, shape, center = () => [0, 0], color, cap0 = 0.07, cap1 = 0.07 }) {
   const P = [], Cc = [], I = [], rings = [];
+  if (LOD < 1) { // behåll var n:te ring och alla färgkanter
+    const step = Math.max(1, Math.round(1 / LOD));
+    ts = ts.filter((t, i) => i === 0 || i === ts.length - 1 || i % step === 0 || ts[i - 1] === t || ts[i + 1] === t);
+    seg = Math.max(6, Math.round(seg * LOD / 2) * 2);
+  }
   const ring = (t, y, k, seam) => {
     const start = P.length / 3, [cx, cz] = center(t);
     for (let j = 0; j < seg; j++) {
@@ -29,7 +38,7 @@ function loft({ ts, seg = 16, shape, center = () => [0, 0], color, cap0 = 0.07, 
     }
     rings.push({ start, seam });
   };
-  const CAP = [[0.92, 0.38], [0.7, 0.72], [0.4, 0.93]];
+  const CAP = LOD < 1 ? [[0.75, 0.6]] : [[0.92, 0.38], [0.7, 0.72], [0.4, 0.93]];
   if (cap0 > 0) for (const [k, f] of CAP.slice().reverse()) ring(0, -cap0 * f, k, false);
   ts.forEach((t, i) => ring(t, t, 1, i > 0 && t === ts[i - 1]));
   if (cap1 > 0) for (const [k, f] of CAP) ring(1, 1 + cap1 * f, k, false);
@@ -53,7 +62,7 @@ const range = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) *
 function tsWith(n, seams = []) { const s = range(0, 1, n).filter(t => !seams.some(x => Math.abs(t - x) < 0.5 / n)); for (const x of seams) s.push(x, x); return s.sort((a, b) => a - b); }
 
 // enkla former med enfärgade hörn
-function ellipsoid(c, sx, sy, sz, w = 10, h = 8) { const g = new THREE.SphereGeometry(1, w, h); g.scale(sx, sy, sz); return paint(g, c); }
+function ellipsoid(c, sx, sy, sz, w = 10, h = 8) { if (LOD < 1) { w = Math.max(5, Math.round(w * LOD)); h = Math.max(4, Math.round(h * LOD)); } const g = new THREE.SphereGeometry(1, w, h); g.scale(sx, sy, sz); return paint(g, c); }
 function paint(g, c) { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); if (g.attributes.uv) g.deleteAttribute('uv'); return g; }
 // slår ihop delar till en geometri (position, normal, färg)
 export function mergeParts(parts) {
