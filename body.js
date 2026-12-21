@@ -110,7 +110,7 @@ export function thighGeo(L, lat) {
   const kit = L.kit, end = kit === 'ski' ? 1.2 : kit === 'run' ? 0.42 : 0.76; // shortsens längd
   const M = L.muscle ? 1.12 : 1;
   return loft({
-    ts: tsWith(14, end < 1 ? [end, Math.min(0.99, end + 0.05)] : []), seg: 18, cap0: 0.06, cap1: 0.08,
+    ts: tsWith(14, end < 1 ? [L.hem ? end - 0.09 : null, end, Math.min(0.99, end + 0.05)].filter(x => x != null) : []), seg: 18, cap0: 0.06, cap1: 0.08,
     shape: (t, a) => {
       const c = Math.cos(a), s = Math.sin(a), v = c * 0.7 - lat * s * 0.7;
       let r = 0.084 - 0.031 * sm(0.05, 1, t);
@@ -118,7 +118,7 @@ export function thighGeo(L, lat) {
       if (t < end) r += 0.003; // tyget sitter utanpå
       return [s * r, c * r * 0.97];
     },
-    color: (t) => t < end ? L.cS : t < end + 0.05 ? mul(L.cS, 0.55) : L.cSkin,
+    color: (t) => t < end ? (L.hem && t > end - 0.09 && kit !== 'run' ? L.cA : L.cS) : t < end + 0.05 ? mul(L.hem && kit !== 'run' ? L.cA : L.cS, 0.55) : L.cSkin,
   });
 }
 // Underben: knä (0) till fotled (1)
@@ -148,7 +148,7 @@ export function upperArmGeo(L, lat) {
       if (t < sl) r += 0.003;
       return [s * r, c * r];
     },
-    color: t => t < sl - 0.07 ? L.cJ : t < sl ? L.cA : L.cSkin,
+    color: t => t < sl - 0.07 ? (L.design === 'shoulders' || L.design === 'split' && lat < 0 ? L.cA : L.cJ) : t < sl ? (L.design === 'shoulders' ? L.cJ : L.cA) : L.cSkin,
   });
 }
 // Underarm: armbåge (0) till handled (1)
@@ -169,15 +169,19 @@ export function handGeo(L) {
   });
   return g;
 }
+// Tröjans mönster: tvärränder (t-intervall på bålen) per mönster. sides/split/stripe är längsgående.
+export const DESIGN_BANDS = { band: [[0.6, 0.68]], plain: [], chest: [[0.7, 0.86]], hoops: [[0.32, 0.39], [0.5, 0.57], [0.68, 0.75]], shoulders: [[0.84, 9]], lower: [[0, 0.48]], sides: [], split: [], stripe: [], diagonal: [], zigzag: [] };
 // Bål: höftled (0) till axellinjen (1). Bröstkorg, midja, skulderblad och svank.
 export function torsoGeo(L) {
   const f = L.female, M = L.muscle, kit = L.kit;
   const RX = curve(f ? [[0, 0.178], [0.2, 0.17], [0.4, 0.128], [0.62, 0.14], [0.82, 0.152], [1, 0.158]] : M ? [[0, 0.17], [0.2, 0.165], [0.4, 0.15], [0.62, 0.18], [0.82, 0.215], [1, 0.235]] : [[0, 0.165], [0.2, 0.16], [0.4, 0.14], [0.62, 0.155], [0.82, 0.175], [1, 0.185]]);
   const RF = curve(M ? [[0, 0.11], [0.2, 0.105], [0.4, 0.1], [0.62, 0.115], [0.82, 0.14], [1, 0.1]] : [[0, 0.11], [0.2, 0.104], [0.4, 0.094], [0.62, 0.104], [0.82, 0.118], [1, 0.09]]);
   const RB = curve([[0, 0.132], [0.14, 0.12], [0.3, 0.1], [0.45, 0.09], [0.62, 0.1], [0.82, M ? 0.12 : 0.11], [1, 0.085]]);
-  const hem = kit === 'ski' ? -1 : kit === 'tri' ? 0.16 : kit === 'run' ? 0.17 : 0.2, band = kit === 'cycle' ? [0.6, 0.68] : kit === 'run' ? [0.7, 0.74] : null;
+  const hem = kit === 'ski' ? -1 : kit === 'tri' ? 0.16 : kit === 'run' ? 0.17 : 0.2;
+  const D = kit === 'cycle' || kit === 'tri' ? (L.design || (kit === 'cycle' ? 'band' : 'plain')) : null; // tröjans mönster (garderoben)
+  const bands = kit === 'run' ? [[0.7, 0.74]] : D ? DESIGN_BANDS[D] || [] : [];
   const cz = t => -0.022 * Math.sin(PI * t);
-  const seams = [hem > 0 ? hem : null, ...(band || [])].filter(x => x != null);
+  const seams = [hem > 0 ? hem : null, ...bands.flat().filter(x => x < 1)].filter(x => x != null);
   return loft({
     ts: tsWith(20, seams), seg: 22, cap0: 0.1, cap1: f ? 0.14 : 0.16,
     center: t => [0, cz(t)],
@@ -192,10 +196,13 @@ export function torsoGeo(L) {
       return [sx * rx * k, cz(t) + szc * rz * k];
     },
     color: (t, a) => {
-      const s = Math.abs(Math.sin(a));
+      const sa = Math.sin(a), s = Math.abs(sa);
       if (t < hem) return L.cS;
       let col = L.cJ;
-      if (band && t >= band[0] && t < band[1]) col = L.cA;
+      if (bands.some(b => t >= b[0] && t < b[1])) col = L.cA;
+      if (D === 'sides' && s > 0.72 || D === 'split' && sa > 0 || D === 'stripe' && s < 0.2) col = L.cA;
+      if (D === 'diagonal') { const u = t - 0.32 * sa; if (u > 0.36 && u < 0.62) col = L.cA; } // snett band från axel till höft
+      if (D === 'zigzag') { const tri = Math.abs(((a / PI * 3 + 10) % 2) - 1); if (Math.abs(t - (0.5 + 0.16 * tri)) < 0.05) col = L.cA; }
       if (s > 0.86) col = mul(col, kit === 'ski' ? 1 : 0.72);
       if (kit === 'ski' && s > 0.9) col = L.cA;
       if (t > 1.0 && kit === 'cycle' && !L.sleeveless) col = L.cA;

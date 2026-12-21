@@ -6,10 +6,10 @@ import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from './vendor/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 import { FXAAShader } from './vendor/jsm/shaders/FXAAShader.js';
-import * as R from './route.js?v=202612211548';
-import * as D from './desert.js?v=202612211548';
-import * as BD from './body.js?v=202612211548';
-import * as MT from './mats.js?v=202612211548';
+import * as R from './route.js?v=202612211613';
+import * as D from './desert.js?v=202612211613';
+import * as BD from './body.js?v=202612211613';
+import * as MT from './mats.js?v=202612211613';
 
 const { smooth } = R;
 const V = () => new THREE.Vector3();
@@ -158,7 +158,7 @@ D.init({ THREE, R, MT, merge, M4, lambertVC, canvasTex, normalTex, textTexture, 
 
 // ---------- cyklist ----------
 const SKIN = 0xe0ac84;
-let BODY_MAT = null, BODY_HQ = null, HELMET_TEX = null, LENS_MAT = null;
+let BODY_MAT = null, BODY_HQ = null, HELMET_TEX = null; const LENS_MAT = new Map();
 function helmetMat(color) {
   if (!HELMET_TEX) HELMET_TEX = canvasTex(256, 128, (x, w, h) => {
     x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = '#1a1c22';
@@ -170,12 +170,30 @@ function helmetMat(color) {
   });
   return HQ ? new THREE.MeshStandardMaterial({ color, map: HELMET_TEX, roughness: 0.32, metalness: 0.05 }) : new THREE.MeshLambertMaterial({ color, map: HELMET_TEX });
 }
+// Scen under din åkare i garderoben och garaget: mörk platta med lysande kant
+function makePodium() {
+  const g = new THREE.Group(), W = 1.5, Lz = 2.5, H = 0.42;
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(W, H, Lz), new THREE.MeshStandardMaterial({ color: 0x2a3140, roughness: 0.3, metalness: 0.7 }));
+  slab.position.y = -H / 2; slab.receiveShadow = true; g.add(slab); // hjulen står på plattan
+  const top = new THREE.Mesh(new THREE.BoxGeometry(W - 0.2, 0.01, Lz - 0.2), new THREE.MeshStandardMaterial({ color: 0x10141c, roughness: 0.5, metalness: 0.2 }));
+  top.position.y = 0.002; top.receiveShadow = true; g.add(top);
+  const glow = new THREE.MeshBasicMaterial({ color: 0x7ff8ff });
+  for (const y of [0.006, -0.14]) for (const [w, l, x, z] of [[W - 0.12, 0.025, 0, Lz / 2 - 0.07], [W - 0.12, 0.025, 0, -Lz / 2 + 0.07], [0.025, Lz - 0.12, W / 2 - 0.07, 0], [0.025, Lz - 0.12, -W / 2 + 0.07, 0]]) {
+    if (y < 0) { const e = new THREE.Mesh(new THREE.BoxGeometry(x ? 0.01 : W + 0.01, 0.03, x ? Lz + 0.01 : 0.01), glow); e.position.set(x ? Math.sign(x) * W / 2 : 0, y, z ? Math.sign(z) * Lz / 2 : 0); g.add(e); }
+    else { const e = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, l), glow); e.position.set(x, y, z); g.add(e); }
+  }
+  g.visible = false; return g;
+}
 function glassesGeo() {
   const g = new THREE.SphereGeometry(0.1, 22, 4, Math.PI / 2 - 1.0, 2.0, Math.PI / 2 - 0.2, 0.33), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y < 0) { const ph = Math.atan2(x, z), d = Math.abs(ph); p.setY(i, y + (0.011 * Math.max(0, 1 - d / 0.3) + 0.008 * (d / 1.0) ** 2) * (-y / 0.0129)); } }
   g.computeVertexNormals(); return g;
 }
-function lensMat() { return LENS_MAT || (LENS_MAT = HQ ? new THREE.MeshStandardMaterial({ color: 0x3a3f9a, roughness: 0.1, metalness: 0.85, emissive: 0x120a30 }) : new THREE.MeshLambertMaterial({ color: 0x2a2f6a })); }
+function lensMat(c = 0x3a3f9a) { // spegelglas i vald färg
+  const k = c + (HQ ? 'h' : 'l'); if (LENS_MAT.has(k)) return LENS_MAT.get(k);
+  const col = new THREE.Color(c), m = HQ ? new THREE.MeshStandardMaterial({ color: col, roughness: 0.1, metalness: 0.85, emissive: col.clone().multiplyScalar(0.18) }) : new THREE.MeshLambertMaterial({ color: col.clone().multiplyScalar(0.75) });
+  LENS_MAT.set(k, m); return m;
+}
 function bodyMat() { if (BODY_MAT && BODY_HQ === HQ) return BODY_MAT; BODY_HQ = HQ; return (BODY_MAT = HQ ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0 }) : new THREE.MeshLambertMaterial({ vertexColors: true })); }
 // Cykeltyper: geometri, hjul och sittställning. Alla är egna, påhittade modeller.
 const BIKE_GEO = {
@@ -186,6 +204,7 @@ const BIKE_GEO = {
   aero: { rF: 0.34, rR: 0.34, zF: 0.5, zR: -0.5, BB: [0.3, -0.05], SEAT: [0.81, -0.25], HEAD: [0.78, 0.42], BAR: [0.86, 0.48], HIP: [0.94, -0.25], SH: [1.27, 0.22], ELB: [0.18, 1.04, 0.33], HAND: [0.2, 0.86, 0.47], HEADP: [1.4, 0.36], crank: 0.17, wheel: 'deep', hat: 'helmet' },
   tt: { rF: 0.34, rR: 0.34, zF: 0.52, zR: -0.5, BB: [0.3, -0.05], SEAT: [0.84, -0.18], HEAD: [0.76, 0.44], BAR: [0.8, 0.5], HIP: [0.97, -0.18], SH: [1.2, 0.34], ELB: [0.11, 1.0, 0.44], HAND: [0.06, 0.99, 0.66], HEADP: [1.3, 0.46], crank: 0.17, wheel: 'disc', hat: 'aero', tribar: true },
   neon: { rF: 0.36, rR: 0.36, zF: 0.52, zR: -0.5, BB: [0.32, -0.05], SEAT: [0.82, -0.22], HEAD: [0.78, 0.42], BAR: [0.82, 0.5], HIP: [0.95, -0.22], SH: [1.23, 0.3], ELB: [0.14, 1.02, 0.42], HAND: [0.1, 0.92, 0.6], HEADP: [1.34, 0.42], crank: 0.17, wheel: 'glow', hat: 'aero', tribar: true, glow: true },
+  gravel: { rF: 0.35, rR: 0.35, zF: 0.52, zR: -0.5, BB: [0.3, -0.05], SEAT: [0.8, -0.28], HEAD: [0.84, 0.4], BAR: [0.92, 0.46], HIP: [0.93, -0.28], SH: [1.36, 0.14], ELB: [0.21, 1.12, 0.29], HAND: [0.23, 0.93, 0.45], HEADP: [1.5, 0.27], crank: 0.17, wheel: 'gravel', hat: 'helmet', flare: true },
   hover: { rF: 0.3, rR: 0.3, zF: 0.55, zR: -0.55, BB: [0.4, -0.05], SEAT: [0.86, -0.2], HEAD: [0.8, 0.44], BAR: [0.84, 0.52], HIP: [0.99, -0.2], SH: [1.25, 0.32], ELB: [0.13, 1.04, 0.44], HAND: [0.08, 0.95, 0.62], HEADP: [1.36, 0.44], crank: 0.17, wheel: 'hover', hat: 'aero', glow: true, hover: true },
 };
 export function makeRider(jersey = 0x3ff2e0, helmet = 0xffffff, bikeColor = 0x222831, type = 'road', opts = {}) {
@@ -213,9 +232,10 @@ export function makeRider(jersey = 0x3ff2e0, helmet = 0xffffff, bikeColor = 0x22
       w.userData.k = 0; g.add(w); wheels.push(w); return;
     }
     const tm = G0.wheel === 'glow' ? glowM(front ? 0x3ff2e0 : 0xc03cff) : mW;
-    const t = new THREE.Mesh(new THREE.TorusGeometry(r, G0.wheel === 'glow' ? 0.035 : 0.026, 8, 40), tm); t.rotation.y = Math.PI / 2; t.castShadow = true; w.add(t);
+    const t = new THREE.Mesh(new THREE.TorusGeometry(r, G0.wheel === 'glow' ? 0.035 : G0.wheel === 'gravel' ? 0.04 : 0.026, 8, 40), tm); t.rotation.y = Math.PI / 2; t.castShadow = true; w.add(t);
+    if (G0.wheel === 'gravel') { const wall = new THREE.Mesh(new THREE.TorusGeometry(r - 0.03, 0.016, 6, 40), mat(0x9a6a3a, 0.8)); wall.rotation.y = Math.PI / 2; w.add(wall); } // brunt sidoväggsdäck
     if (G0.wheel !== 'glow') { const rim = new THREE.Mesh(new THREE.TorusGeometry(r - 0.032, 0.012, 6, 40), mC); rim.rotation.y = Math.PI / 2; w.add(rim); const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.1, 10), mC); hub.rotation.z = Math.PI / 2; w.add(hub); }
-    if (G0.wheel === 'spoke') { const n = 20, pts = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, side = i % 2 ? 0.035 : -0.035; pts.push(side, 0, 0, 0, Math.sin(a) * (r - 0.04), Math.cos(a) * (r - 0.04)); } const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); w.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x9a9ca0, transparent: true, opacity: 0.8 }))); }
+    if (G0.wheel === 'spoke' || G0.wheel === 'gravel') { const n = 20, pts = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, side = i % 2 ? 0.035 : -0.035; pts.push(side, 0, 0, 0, Math.sin(a) * (r - 0.04), Math.cos(a) * (r - 0.04)); } const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); w.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x9a9ca0, transparent: true, opacity: 0.8 }))); }
     if (G0.wheel === 'deep' || (G0.wheel === 'disc' && front)) { const s = new THREE.Mesh(new THREE.RingGeometry(r * 0.62, r - 0.01, 24), new THREE.MeshLambertMaterial({ color: 0x1a1a1a, side: THREE.DoubleSide })); s.rotation.y = Math.PI / 2; w.add(s); const sp = new THREE.Mesh(new THREE.CircleGeometry(r * 0.62, 12), new THREE.MeshBasicMaterial({ color: 0x666666, transparent: true, opacity: 0.2, side: THREE.DoubleSide })); sp.rotation.y = Math.PI / 2; w.add(sp); }
     if (G0.wheel === 'disc' && !front) { const s = new THREE.Mesh(new THREE.CircleGeometry(r - 0.01, 24), new THREE.MeshLambertMaterial({ color: 0x202024, side: THREE.DoubleSide })); s.rotation.y = Math.PI / 2; w.add(s); const st = new THREE.Mesh(new THREE.RingGeometry(r * 0.45, r * 0.5, 24), new THREE.MeshBasicMaterial({ color: 0xff3b3b, side: THREE.DoubleSide })); st.rotation.y = Math.PI / 2; st.position.x = 0.002; w.add(st); }
     if (G0.wheel === 'glow') { const s = new THREE.Mesh(new THREE.RingGeometry(r * 0.8, r * 0.86, 28), glowM(0xffffff)); s.rotation.y = Math.PI / 2; s.material.side = THREE.DoubleSide; w.add(s); }
@@ -232,7 +252,7 @@ export function makeRider(jersey = 0x3ff2e0, helmet = 0xffffff, bikeColor = 0x22
   } else {
     for (const [a, b] of [[BB, SEAT], [BB, HEAD], [SEAT, HEAD], [BB, RW], [SEAT, RW], [HEAD, FW], [HEAD, BAR]]) place(limb(mB, tube), a, b);
   }
-  const bw = G0.tribar ? 0.17 : G0.basket ? 0.27 : 0.21;
+  const bw = G0.tribar ? 0.17 : G0.basket ? 0.27 : G0.flare ? 0.24 : 0.21;
   place(limb(mC, 0.014), P(-bw, BAR.y, BAR.z), P(bw, BAR.y, BAR.z));
   if (!G0.tribar && !G0.basket && !G0.penny && !G0.hover) for (const sx of [-bw, bw]) { const d = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.012, 6, 12, Math.PI), mW); d.position.set(sx, BAR.y - 0.065, BAR.z + 0.02); d.rotation.y = Math.PI / 2; d.rotation.z = Math.PI / 2; g.add(d); }
   if (!G0.hover) { const ring = new THREE.Mesh(new THREE.CylinderGeometry(G0.penny ? 0.06 : 0.1, G0.penny ? 0.06 : 0.1, 0.012, 24), mC); ring.rotation.z = Math.PI / 2; ring.position.set(0.06, BB.y, BB.z); g.add(ring); }
@@ -261,7 +281,7 @@ export function makeRider(jersey = 0x3ff2e0, helmet = 0xffffff, bikeColor = 0x22
   const body = new THREE.Mesh(BD.mergeParts(parts), BM); body.castShadow = true; body.userData.keepMat = true; g.add(body);
   if (opts.muscle) [-1, 1].forEach(sx => { const dl = new THREE.Mesh(BD.ballGeo(look.cSkin, 0.07), BM); dl.position.set(sx * (shX + 0.02), shY + 0.01, shZ); dl.scale.set(1, 0.85, 1); g.add(dl); });
   if (G0.hat === 'helmet') { const hg = new THREE.SphereGeometry(0.1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.56); const hp = hg.attributes.position; for (let i = 0; i < hp.count; i++) { const z = hp.getZ(i); if (z < 0) hp.setZ(i, z * (1.18 + 0.25 * Math.max(0, -hp.getY(i)) / 0.1)); } hg.computeVertexNormals(); const h = new THREE.Mesh(hg, helmetMat(helmet)); h.scale.set(1.04, 0.86, 1.22); h.position.set(0, HP.y + 0.042, HP.z - 0.012); h.rotation.x = -0.12; h.castShadow = true; h.userData.keepMat = true; g.add(h); }
-  if (G0.hat === 'helmet' || G0.hat === 'aero') { const gl = new THREE.Mesh(glassesGeo(), lensMat()); gl.scale.set(0.88, 1, 0.98); gl.position.set(0, HP.y + 0.004, HP.z + 0.002); gl.userData.keepMat = true; g.add(gl); }
+  if (G0.hat === 'helmet' || G0.hat === 'aero') { const gl = new THREE.Mesh(glassesGeo(), lensMat(look.lens)); gl.scale.set(0.88, 1, 0.98); gl.position.set(0, HP.y + 0.004, HP.z + 0.002); gl.userData.keepMat = true; g.add(gl); }
   if (G0.hat === 'aero') { const h = new THREE.Mesh(new THREE.SphereGeometry(0.125, 18, 12), G0.glow ? glowM(0xc03cff) : mH); h.position.set(0, HP.y + 0.045, HP.z - 0.085); h.scale.set(0.76, 0.82, 1.72); h.rotation.x = 0.25; h.castShadow = true; g.add(h); const v = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 6, 0, Math.PI * 2, Math.PI / 2.4, Math.PI / 5), glowM(0x2a1a6a)); v.scale.set(0.9, 1, 1); v.position.set(0, HP.y + 0.012, HP.z + 0.008); g.add(v); }
   if (G0.hat === 'cap') { const h = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), mH); h.scale.set(0.86, 0.9, 1.02); h.position.set(0, HP.y + 0.04, HP.z - 0.005); g.add(h); const pk = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.065), mH); pk.position.set(0, HP.y + 0.065, HP.z + 0.1); pk.rotation.x = -0.35; g.add(pk); }
   if (G0.hat === 'flatcap') { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.098, 0.05, 16), mat(0x5d5346)); h.scale.set(1, 1, 1.12); h.position.set(0, HP.y + 0.09, HP.z + 0.012); h.rotation.x = 0.15; g.add(h); }
@@ -1223,10 +1243,23 @@ export class World {
     // kamera
     const cam = this.camera, portrait = cam.aspect < 1;
     const back = portrait ? 7.5 : 6.2, upY = portrait ? 2.9 : 2.3;
-    const cp = R.pos(player.s - back, player.lane * 0.6), look = R.pos(player.s + 14, player.lane * 0.3);
-    cp.y = Math.max(cp.y, R.elev(player.s)) + upY; look.y += 1.0;
+    let cp, look;
+    if (this.orbit) { // garderoben: kameran går runt din åkare
+      const o = this.orbit, pp = player.obj.position; o.a += dt * 0.32;
+      const fw = R.tangent(player.s), ang = Math.atan2(fw[0], fw[1]) + o.a;
+      const rr = portrait ? o.r * 1.4 : o.r; cp = new THREE.Vector3(pp.x + Math.sin(ang) * rr, pp.y + o.h, pp.z + Math.cos(ang) * rr); look = pp.clone(); look.y += 0.85;
+      // panelen täcker vänster del av skärmen: flytta blicken så att åkaren hamnar till höger (eller överst på mobil)
+      const side = new THREE.Vector3().subVectors(look, cp).cross(new THREE.Vector3(0, 1, 0)).normalize();
+      if (portrait) look.y -= 0.55; else look.addScaledVector(side, -0.9);
+      if (!this.podium) this.podium = makePodium(), this.scene.add(this.podium);
+      this.podium.visible = true; this.podium.position.copy(pp); this.podium.quaternion.copy(player.obj.quaternion);
+    } else {
+      cp = R.pos(player.s - back, player.lane * 0.6); look = R.pos(player.s + 14, player.lane * 0.3);
+      cp.y = Math.max(cp.y, R.elev(player.s)) + upY; look.y += 1.0;
+    }
+    if (!this.orbit && this.podium) this.podium.visible = false;
     if (!this._cam) { this._cam = cp.clone(); this._look = look.clone(); }
-    const k = 1 - Math.exp(-dt * 4);
+    const k = this.orbit ? 1 - Math.exp(-dt * 10) : 1 - Math.exp(-dt * 4);
     this._cam.lerp(cp, k); this._look.lerp(look, k);
     cam.position.copy(this._cam); cam.lookAt(this._look);
     if (this.chunks) { const far = this.fog.far + 150; for (const n of this.chunks) n.visible = n.userData.c.distanceTo(cam.position) - n.userData.r < far; }

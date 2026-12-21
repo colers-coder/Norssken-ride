@@ -40,6 +40,26 @@ button.dang{border-color:#ff5a7a;color:#ff9fb2}
 .bike .bi{font-size:30px}.bike small{color:#9fb4d8;font-size:11px}.bike span{font-size:12px;opacity:.85}
 .bike.cur{border-color:#3ff2e0;box-shadow:0 0 14px rgba(63,242,224,.35)}.bike em{color:#3ff2e0;font-style:normal;font-weight:700;font-size:12px}
 .bike.locked{opacity:.55;filter:grayscale(.7)}.bike .req{font-size:12px;margin-top:4px}
+/* topplista */
+.lb{width:100%;border-collapse:collapse;margin:6px 0 4px;font-size:14px}.lb td{padding:7px 6px;border-bottom:1px solid rgba(255,255,255,.08)}
+.lb td:first-child{width:34px;text-align:center;font-size:17px}.lb tr.me td{background:rgba(63,242,224,.1)}.lb tr.me td:nth-child(2) b{color:var(--cy)}.lb small{color:#9fb4d8}
+/* garderob: panel till vänster, din åkare syns till höger */
+.overlay.side3d{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;justify-content:flex-start;align-items:flex-start;pointer-events:none}
+.overlay.side3d .card{pointer-events:auto;margin:0;max-width:430px;max-height:calc(100vh - 40px);overflow:auto;background:rgba(12,19,48,.9)}
+.side3d h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;opacity:.75;margin:14px 0 6px}
+.sw{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sw button{width:28px;height:28px;border-radius:50%;padding:0;border:2px solid rgba(255,255,255,.25)}
+.sw button.on{border-color:#fff;box-shadow:0 0 0 2px var(--cy)}
+.sw input[type=color]{width:32px;height:30px;padding:0;border:none;background:none;cursor:pointer}
+.sw label{font-size:12px;color:#9fb4d8;width:100%;margin-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{padding:6px 10px;font-size:13px}.chips button.on{border-color:var(--cy);background:rgba(63,242,224,.2);color:#fff}
+.kits{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.kit{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;font-size:12px;position:relative}
+.kit i{display:block;width:40px;height:34px;border-radius:8px 8px 4px 4px;border:1px solid rgba(255,255,255,.3)}
+.kit.locked{opacity:.5;filter:grayscale(.6)}.kit small{color:#ffe680;font-size:10px}.kit.on{border-color:var(--cy);box-shadow:0 0 12px rgba(63,242,224,.35)}
+#wardrobeBtn{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+@media (max-width:700px){.overlay.side3d{align-items:flex-end}.overlay.side3d .card{max-width:none;max-height:52vh}}
+.side3d .garage{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
 .pbar{height:5px;background:rgba(255,255,255,.1);border-radius:3px;margin-top:3px;overflow:hidden}.pbar i{display:block;height:100%;background:linear-gradient(90deg,#14c7b8,#c03cff)}
 .reveal{text-align:center;margin:6px 0 16px;padding:18px;border-radius:16px;background:radial-gradient(circle,rgba(255,211,77,.25),rgba(192,60,255,.12) 60%,transparent);animation:rvIn 1.2s ease-out}
 .reveal .rv1{font-size:56px;animation:rvPulse 1.6s ease-in-out infinite}.reveal .rv2{font-size:28px;font-weight:900;letter-spacing:.12em;background:linear-gradient(90deg,#ffd34d,#3ff2e0,#c03cff);-webkit-background-clip:text;background-clip:text;color:transparent}.reveal .rv3{opacity:.85;margin-top:6px}
@@ -293,6 +313,12 @@ body.lite .pnl{background:linear-gradient(165deg,rgba(8,15,38,.9),rgba(22,10,46,
   <div class="row" style="margin-bottom:10px"><button id="bNewWk">＋ Bygg eget pass</button></div>
   <div class="grid" id="wklist"></div>
 
+  <h2>🏆 Topplista</h2>
+  <div id="board" class="st"></div>
+
+  <h2>👕 Garderob</h2>
+  <div id="wardrobeBtn"><button class="pri" id="bWardrobe">👕 Öppna garderoben</button><span class="st">Välj tröja, byxor, hjälm, skor och hur din åkare ser ut.</span></div>
+
   <h2>Strava</h2>
   <div id="strava" class="st"></div>
 
@@ -308,6 +334,33 @@ body.lite .pnl{background:linear-gradient(165deg,rgba(8,15,38,.9),rgba(22,10,46,
   <canvas id="formc" style="width:100%;height:170px;display:block"></canvas>
   <div id="formtxt" class="st"></div>
   <div id="dbg"></div>
+ </div>
+</div>
+
+<!-- GARAGE -->
+<div class="overlay hidden side3d" id="garageView">
+ <div class="card">
+  <h2 style="margin-top:0">🚲 Cykelgarage</h2>
+  <div class="chips" id="gvTabs"></div>
+  <div id="gvList"></div>
+  <div class="row" style="margin-top:12px"><button class="pri" id="gvDone">✓ Kör med den här</button><button id="gvCancel">Ångra</button></div>
+ </div>
+</div>
+
+<!-- GARDEROB -->
+<div class="overlay hidden side3d" id="wardrobe">
+ <div class="card">
+  <h2 style="margin-top:0">👕 Garderob</h2>
+  <p class="st" style="margin:0">Det du väljer syns direkt på din åkare. Nya kit låses upp ju mer du cyklar.</p>
+  <h3>Färdiga kit</h3><div class="kits" id="wKits"></div>
+  <h3>Tröjans mönster</h3><div class="chips" id="wDesign"></div>
+  <div id="wCols"></div>
+  <h3>Kropp och frisyr</h3>
+  <div class="chips" id="wBody"></div>
+  <div class="chips" id="wHairStyle" style="margin-top:6px"></div>
+  <div class="chips" id="wBeard" style="margin-top:6px"></div>
+  <div id="wLooks"></div>
+  <div class="row" style="margin-top:16px"><button class="pri" id="wDone">✓ Klar</button><button id="wCancel">Ångra ändringarna</button></div>
  </div>
 </div>
 
@@ -369,6 +422,6 @@ body.lite .pnl{background:linear-gradient(165deg,rgba(8,15,38,.9),rgba(22,10,46,
 </div>
 
 <div class="overlay hidden" id="prof" style="z-index:30"><div class="card" id="profBody" style="max-width:620px"></div></div>
-<script type="module" src="app.js?v=202612211548"></script>
+<script type="module" src="app.js?v=202612211613"></script>
 </body>
 </html>

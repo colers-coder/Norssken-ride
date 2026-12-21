@@ -1,13 +1,14 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js?v=202612211548'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js?v=202612211548';
-import { World, makeRider, nameTag, THREE } from './world.js?v=202612211548';
-import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612211548';
-import { PLAN } from './plan.js?v=202612211548';
-import * as Strava from './strava.js?v=202612211548';
-import * as A from './audio.js?v=202612211548';
-import * as Sync from './sync.js?v=202612211548';
-import * as Bikes from './bikes.js?v=202612211548';
+import * as Prof from './profile.js?v=202612211613'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612211613';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612211613';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612211613';
+import { PLAN } from './plan.js?v=202612211613';
+import * as Strava from './strava.js?v=202612211613';
+import * as A from './audio.js?v=202612211613';
+import * as Sync from './sync.js?v=202612211613';
+import * as LB from './board.js?v=202612211613';
+import * as Bikes from './bikes.js?v=202612211613';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -255,13 +256,24 @@ const scene = world.scene;
 const bikeOK = id => Bikes.unlocked(Bikes.byId(id), Bikes.stats(), S.allBikes);
 if (!bikeOK(S.bike || 'road')) S.bike = 'road';
 let BIKE = Bikes.byId(S.bike);
-const player = { name: Prof.active().name, s: 0, d: 0, v: 0, mass: S.kg + 9 + BIKE.kg, lane: 1.0, obj: makeRider(0x3ff2e0, 0xffffff, BIKE.color, BIKE.id, { trophies: S.tro }) };
+// Din åkares kläder och utseende (garderoben). Sparas per profil i inställningarna.
+const KIT0 = { jersey: 0x3ff2e0, accent: 0xffffff, helmet: 0xffffff, shorts: 0x15171c, sock: 0xf2f2f2, shoe: 0xf4f4f4, glove: 0x1b1b1f, design: 'band', hem: false, lens: 0x3a3f9a, skin: 0xe0ac84, hair: 0x4a3222, hairStyle: 'short', beard: null, female: false };
+const kitOf = k => Object.assign({}, KIT0, k || {});
+function riderFrom(kit, bikeId, opts = {}) {
+  const k = kitOf(kit), bk = Bikes.byId(bikeId) || Bikes.byId('road');
+  const look = { accent: k.accent, shorts: k.shorts, sock: k.sock, shoe: k.shoe, glove: k.glove, design: k.design, hem: k.hem, lens: k.lens, skin: k.skin, hair: k.hair, hairStyle: k.hairStyle, beard: k.beard, female: k.female };
+  return makeRider(k.jersey, k.helmet, bk.color, bk.id, Object.assign({ look }, opts));
+}
+const player = { name: Prof.active().name, s: 0, d: 0, v: 0, mass: S.kg + 9 + BIKE.kg, lane: 1.0, obj: riderFrom(S.kit, BIKE.id, { trophies: S.tro }) };
 scene.add(player.obj);
 function setBike(id) {
   BIKE = Bikes.byId(id); S.bike = BIKE.id; saveS();
-  const old = player.obj; player.obj = makeRider(0x3ff2e0, 0xffffff, BIKE.color, BIKE.id, { trophies: S.tro });
-  player.obj.position.copy(old.position); player.obj.quaternion.copy(old.quaternion); scene.remove(old); scene.add(player.obj);
+  rebuildPlayer(S.kit);
   player.mass = S.kg + 9 + BIKE.kg;
+}
+function rebuildPlayer(kit) {
+  const old = player.obj; player.obj = riderFrom(kit, BIKE.id, { trophies: S.tro });
+  player.obj.position.copy(old.position); player.obj.quaternion.copy(old.quaternion); scene.remove(old); scene.add(player.obj);
 }
 // Cyklisterna: förebilder och finurliga gubbar. pass = när du kör om dem, by = när de kör om dig.
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -310,23 +322,24 @@ const ride = { on: false, paused: false, t: 0, wk: null, segs: null, segIdx: 0, 
 let lastGrade = null, lastGradeT = 0, lastErgT = 0;
 
 const HUD_IDS = ['dash', 'left', 'mapbox', 'riders', 'ctrl', 'chips', 'bottom'];
-let troSnap = null, pbSnap = null, lastHistKey = null, lastStats = null;
+let troSnap = null, pbSnap = null, lbSnap = null, lastHistKey = null, lastStats = null;
 function startRide(w, resume) {
   if (B.status !== 'ok' && !sim.on) { pendingWk = w; pendingResume = resume || null; $('nobike').classList.remove('hidden'); return; }
   keepAwake(); A.initAudio();
   player.mass = S.kg + 9 + BIKE.kg; player.d = 0.5; player.s = 0.5; player.v = 0; world._cam = null;
-  Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, brickToast: false, beepIdx: -1, tiz: [0, 0, 0, 0, 0, 0], hrOff: 0, hrCtlT: 0, band: null, bandCand: null, bandSince: 0 });
+  Object.assign(ride, { on: true, paused: false, t: 0, wk: w, segs: w.free ? null : w.segs(), segIdx: 0, segT: 0, adj: 1, rec: [], maxMin: 0, segRes: [], passes: 0, fuel: 0, fuelMissed: 0, nextFuel: 20 * 60, segActive: {}, evDone: new Set(), lap: 0, zone: null, auroraToast: false, waiting: false, brickToast: false, beepIdx: -1, tiz: [0, 0, 0, 0, 0, 0], hrOff: 0, hrCtlT: 0, band: null, bandCand: null, bandSince: 0, lapSt: { t: 0, d: player.d, rec: 0 }, lapTr: [0], lapRes: [] });
   ride.st = newStats(); btn('bPause', '⏸', 'Paus');
   ride.cd = resume ? 0 : 3; if (!resume) { $('cd').classList.add('hidden'); }
-  minBuf = []; lastGrade = null; pbSnap = { pb: JSON.stringify(PB), pbt: JSON.stringify(PBT) };
+  minBuf = []; lastGrade = null; pbSnap = { pb: JSON.stringify(PB), pbt: JSON.stringify(PBT) }; lbSnap = LB.snapshot();
   if (resume) {
     const k = resume, rc = k.rec;
     ride.rec = rc.ts.map((t, i) => ({ ts: k.ts0 + t * 1000, p: rc.p[i], c: rc.c[i], hr: rc.hr[i], d: rc.d[i], alt: rc.alt[i] }));
     Object.assign(ride, { t: k.t, segIdx: k.segIdx, segT: k.segT, adj: k.adj, lap: k.lap, segRes: k.segRes, passes: k.passes, fuel: k.fuel, fuelMissed: k.fuelMissed, nextFuel: k.nextFuel, maxMin: k.maxMin, tiz: k.tiz || ride.tiz, hrOff: k.hrOff || 0, auroraToast: k.t > 25 * 60, brickToast: !!k.brickToast });
     player.d = k.d; player.s = ((k.d % R.L) + R.L) % R.L; ride.rec.forEach(x => accStats(ride.st, x));
+    ride.lapSt = null; // mitt i ett varv: topplistan räknar från nästa passering av mållinjen
     log('Fortsätter avbruten åktur från ' + (k.d / 1000).toFixed(1) + ' km');
   }
-  placeBots(true);
+  placeBots(true); buildShadows();
   ['start'].forEach(id => $(id).classList.add('hidden'));
   HUD_IDS.forEach(id => $(id).classList.remove('hidden')); mapPrep(); leftN = 0;
   $('simbox').classList.toggle('hidden', !sim.on);
@@ -379,6 +392,7 @@ function endRide() {
   if (ride.wk.ramp && ride.maxMin > 0) { const nf = Math.round(ride.maxMin * 0.75); extra = `<p style="font-size:22px">Bästa minuten: <b>${Math.round(ride.maxMin)} W</b> → ny FTP <b style="color:var(--cy)">${nf} W</b></p>`; S.ftp = nf; $('ftp').value = nf; saveS(); }
   const imW = S.ftp * S.impct / 100, imH = 180 / (speedForPower(imW, 0, S.kg + 9) * 3.6);
   const segHtml = ride.segRes.length ? '<h2>Segment</h2><table>' + ride.segRes.map(x => `<tr><td>${x.icon} ${x.name}</td><td><b>${fmt(x.t)}</b></td><td>${x.pb ? '🥇 Nytt personbästa' : 'PB ' + fmt(x.best)}</td></tr>`).join('') + '</table>' : '';
+  const lapHtml = ride.lapRes.length ? '<h2>🏆 Topplistan</h2><table>' + ride.lapRes.map(x => `<tr><td>Varv ${x.lap}</td><td><b>${fmt(x.t)}</b></td><td>${x.pb ? (x.prev ? '🥇 Nytt bästa varv' : 'Första varvet på listan') : 'Ditt bästa ' + fmt(x.prev)}</td><td>plats ${x.rank} av ${x.n}</td></tr>`).join('') + '</table>' : '';
   const brick = ride.wk.im ? `<h2>🏃 Brick-pass nu</h2><p class="st">Byt till löparskor direkt och spring 15–20 min lugnt (Z2). Benen ska vänja sig vid att springa på trötta cykelben – precis som på Ironman.</p>` : '';
   const fuelTxt = ride.wk.im ? `<p class="st">Energi: ${ride.fuel} intag av ${ride.fuel + ride.fuelMissed} påminnelser ≈ ${Math.round(ride.fuel * S.carbs / 3)} g kolhydrater (mål ${S.carbs} g/h).</p>` : '';
   $('sumtxt').innerHTML = extra + brick + (ride.wk.after || '') + fuelTxt + `<table>
@@ -387,10 +401,10 @@ function endRide() {
    <tr><td>Snittpuls</td><td><b>${ahr}</b></td><td>Maxpuls</td><td><b>${mhr}</b></td></tr>
    <tr><td>Intensitet (IF)</td><td><b>${IF.toFixed(2)}</b></td><td>TSS</td><td><b>${tss}</b></td></tr>
    <tr><td>Energi</td><td><b>${kj} kJ</b></td><td>Omkörningar</td><td><b>${ride.passes}</b></td></tr>
-   <tr><td>Energiintag</td><td><b>${ride.fuel} av ${ride.fuel + ride.fuelMissed}</b></td><td>Varv</td><td><b>${ride.lap}</b></td></tr></table>${segHtml}
+   <tr><td>Energiintag</td><td><b>${ride.fuel} av ${ride.fuel + ride.fuelMissed}</b></td><td>Varv</td><td><b>${ride.lap}</b></td></tr></table>${segHtml}${lapHtml}
    ${ride.tiz.slice(1).some(x => x) ? '<h2>Tid i pulszoner</h2><table><tr>' + [1, 2, 3, 4, 5].map(z => `<td style="color:${HRZC[z]}">Z${z}<br><b>${fmt(ride.tiz[z])}</b></td>`).join('') + '</tr></table>' : ''}
    <p class="st">Ironman-prognos cykel: ${Math.round(imW)} W på plan väg ≈ ${imH.toFixed(1)} h för 180 km (grov uppskattning).</p>`;
-  const unlockedBefore = Bikes.BIKES.filter(b => bikeOK(b.id)).map(b => b.id);
+  const unlockedBefore = Bikes.BIKES.filter(b => bikeOK(b.id)).map(b => b.id), kitsBefore = KITS.filter(kitOK).map(k => k.id);
   const h = JSON.parse(localStorage.getItem('nr_hist') || '[]');
   lastHistKey = Math.round(r[0].ts / 60000); lastStats = { np: Math.round(np), tss, ifac: IF, ftp: S.ftp, kj };
   h.push({ key: lastHistKey, sport: 'ride', date: new Date().toLocaleDateString('sv-SE'), name: ride.wk.name, route: R.ROUTE.name, sec: r.length, km: km.toFixed(1), avg: Math.round(avg), np: Math.round(np), tss, ftp: S.ftp });
@@ -403,6 +417,8 @@ function endRide() {
     $('sumtxt').insertAdjacentHTML('afterbegin', `<div class="reveal"><div class="rv1">${big ? '🏆🔥🏆' : '🏅✨'}</div><div class="rv2">${big ? 'HELDISTANS KLAR' : 'HALVDISTANS KLAR'}</div><div class="rv3">${big ? '180 km på cykeln. Titta på din cyklist nästa gång du kör.' : '90 km på cykeln. Titta på din cyklist nästa gång du kör.'}</div></div>`);
     setTimeout(() => { A.chime(); setTimeout(() => A.cheer(5), 600); }, 300);
   }
+  const newKits = KITS.filter(k => kitOK(k) && !kitsBefore.includes(k.id));
+  if (newKits.length) $('sumtxt').insertAdjacentHTML('afterbegin', newKits.map(k => `<p style="font-size:20px">🔓 Nytt kit i garderoben: <b style="color:var(--cy)">👕 ${k.name}</b></p>`).join(''));
   const newBikes = Bikes.BIKES.filter(b => bikeOK(b.id) && !unlockedBefore.includes(b.id));
   if (newBikes.length) { $('sumtxt').insertAdjacentHTML('afterbegin', newBikes.map(b => `<p style="font-size:20px">🔓 Ny cykel upplåst: <b style="color:var(--cy)">${b.icon} ${b.name}</b>. Välj den i garaget!</p>`).join('')); setTimeout(() => A.chime(), 400); }
   lastSummary = { name: `${ride.wk.name} – ${R.ROUTE.name}`, desc: `NORRSKEN Ride · ${km.toFixed(1)} km · NP ${Math.round(np)} W · TSS ${tss}${ride.segRes.filter(x => x.pb).length ? ' · ' + ride.segRes.filter(x => x.pb).map(x => '🥇 ' + x.name + ' ' + fmt(x.t)).join(', ') : ''}` };
@@ -458,7 +474,8 @@ function events(prevD) {
       toast(`${sg.icon} ${sg.name}: ${fmt(t)}${pb ? ' – 🥇 personbästa!' : ` (PB ${fmt(best)})`}`);
     }
   }
-  if (crossed(prevD, d, 0.5) && d > 10) { ride.lap++; toast(`🏁 Varv ${ride.lap} klart!`); ride.evDone.clear(); }
+  if (ride.lapSt) { const done = d - ride.lapSt.d; while (ride.lapTr.length * LB.STEP <= done && done < R.L + 5) ride.lapTr.push(Math.round((ride.t - ride.lapSt.t) * 10) / 10); }
+  if (crossed(prevD, d, 0.5) && d > 10) { ride.lap++; ride.evDone.clear(); lapDone(); }
   for (const ev of world.events) {
     const key = ev.kind + ev.s;
     if (!ride.evDone.has(key) && crossed(prevD, d, ev.s - 70)) {
@@ -475,6 +492,46 @@ function events(prevD) {
     if (b.rel > 0 && rel < 0 && Math.abs(wrapD(b.s - player.s)) < 30) { ride.passes++; if (b.passShout) { toast('💪 "' + b.passShout + '" ' + pick(b.pass)); setTimeout(() => A.say(b.passShout, b.voice), 500); } else { toast('💪 ' + pick(b.pass)); if (b.passVoice) setTimeout(() => A.say(b.passVoice.t, b.passVoice), 400); } A.whoosh(); A.cheer(2.2); }
     if (b.rel < 0 && rel > 0 && Math.abs(wrapD(b.s - player.s)) < 30) { A.whoosh(); if (b.shout) { toast('💀 ' + b.shout.toUpperCase() + '! ' + pick(b.by)); A.say(b.shout); } else { toast(pick(b.by) + ' Häng på rulle!'); if (b.byVoice) A.say(b.byVoice.t, b.byVoice); } }
     b.rel = rel;
+  }
+}
+
+// Ett helt varv klart: in på topplistan (bara med riktig cykel, och bara hela varv)
+function lapDone() {
+  const st = ride.lapSt, tr = ride.lapTr;
+  ride.lapSt = { t: ride.t, d: player.d, rec: ride.rec.length }; ride.lapTr = [0];
+  if (!st) return toast(`🏁 Varv ${ride.lap} klart!`);
+  const t = ride.t - st.t;
+  if (sim.on) return toast(`🏁 Varv ${ride.lap} på ${fmt(t)} (simulatorvarv räknas inte till topplistan)`);
+  const recs = ride.rec.slice(st.rec), w = recs.length ? Math.round(recs.reduce((a, x) => a + x.p, 0) / recs.length) : 0, me = Prof.active();
+  const res = LB.submit(CK, me.id, { who: me.name, t: Math.round(t * 10) / 10, date: Date.now(), w, kmh: +(R.L / t * 3.6).toFixed(1), bike: BIKE.id, kit: kitOf(S.kit), tr });
+  ride.lapRes.push({ lap: ride.lap, t, ...res });
+  toast(`🏁 Varv ${ride.lap} på ${fmt(t)}${res.pb ? (res.prev ? ' – nytt bästa varv!' : '') : ` (ditt bästa ${fmt(res.prev)})`} · plats ${res.pb ? res.rank : LB.list(CK).findIndex(x => x.id === me.id) + 1} av ${res.n} på topplistan`);
+  if (res.pb) { A.chime(); buildShadows(); }
+}
+// ---------- skuggåkare: topplistans bästa varv cyklar med dig ----------
+const CK = LB.courseKey(R.GEOM_ID, R.L);
+let shadows = [];
+function buildShadows() {
+  for (const g of shadows) scene.remove(g.obj);
+  shadows = [];
+  const me = Prof.active().id, l = LB.list(CK).filter(e => e.tr && e.tr.length > 10);
+  const sel = l.filter(e => e.id !== me).slice(0, 3), mine = l.find(e => e.id === me); if (mine) sel.push(mine);
+  sel.forEach((e, i) => {
+    const own = e.id === me, obj = riderFrom(e.kit, e.bike), name = own ? 'Ditt bästa varv' : e.who;
+    const sm = new THREE.MeshStandardMaterial({ color: 0x0b0c1c, roughness: 0.45, metalness: 0.3, emissive: own ? 0x0b5a58 : 0x34206e, emissiveIntensity: 0.9, transparent: true, opacity: 0.62 });
+    obj.traverse(o => { if (o.isSprite) return; o.castShadow = false; if (o.material) o.material = sm; });
+    obj.add(nameTag('👻 ' + name + ' ' + fmt(e.t), own ? '#9ff7ec' : '#cbbcff'));
+    obj.visible = false; scene.add(obj);
+    shadows.push({ e, own, name, obj, s: 0, d: 0, x: 0, v: 0, lane: [-2.7, -2.05, -1.4, -0.75][i] });
+  });
+}
+function stepShadows(dt) {
+  for (const g of shadows) {
+    const el = ride.on && ride.lapSt ? ride.t - ride.lapSt.t : -1;
+    if (el < 0 || el > g.e.t + 8) { g.obj.visible = false; g.on = false; continue; }
+    const x = Math.min(LB.posAt(g.e.tr, el), R.L);
+    g.v = dt > 0 ? (x - g.x) / dt : 0; g.x = x; g.d = ride.lapSt.d + x; g.s = ((g.d % R.L) + R.L) % R.L;
+    g.on = true; g.obj.visible = true; placeObj(g, dt, el < g.e.t && !ride.paused ? 88 : 0);
   }
 }
 
@@ -678,6 +735,7 @@ $('bFit').onclick = downloadFIT;
 $('bDiscard').onclick = () => discardRide(true);
 function discardRide(ask) {
   if (ask && !confirm('Släng det här passet? Det tas bort ur historiken och eventuella nya personbästa räknas inte.')) return;
+  if (ride.lapRes?.length) { LB.restore(lbSnap); buildShadows(); } // varven från passet ut ur topplistan
   const h = JSON.parse(localStorage.getItem('nr_hist') || '[]').filter(x => x.key !== lastHistKey);
   localStorage.setItem('nr_hist', JSON.stringify(h));
   if (pbSnap) {
@@ -809,7 +867,8 @@ const fmtGap = g => g < 1000 ? Math.round(g) + ' m' : (g / 1000).toFixed(1) + ' 
 function riderList(P) {
   const mob = innerWidth < 700 || innerHeight < 500, N = mob ? 2 : innerHeight < 800 ? 3 : 4, v = Math.max(player.v, 3);
   const list = BOTS.map(b => ({ n: b.tag, c: hexCol(b.col), g: wrapD(b.s - player.s), r: b.vBase ? `${(b.v * 3.6).toFixed(0)}<small>km/h</small>` : `${((b.pw || 0) / b.mass).toFixed(1)}<small>W/kg</small>` }))
-    .concat([{ n: '👻 IM-tempo', c: '#ff4fd8', g: wrapD(ghost.s - player.s), r: `${(S.ftp * S.impct / 100 / S.kg).toFixed(1)}<small>W/kg</small>` }]).sort((a, b) => b.g - a.g);
+    .concat([{ n: '👻 IM-tempo', c: '#ff4fd8', g: wrapD(ghost.s - player.s), r: `${(S.ftp * S.impct / 100 / S.kg).toFixed(1)}<small>W/kg</small>` }])
+    .concat(shadows.filter(x => x.on).map(x => ({ n: '👻 ' + x.name, c: x.own ? '#9ff7ec' : '#cbbcff', g: x.d - player.d, r: `${fmt(x.e.t)}` }))).sort((a, b) => b.g - a.g);
   const ahead = list.filter(x => x.g > 0).slice(-N), behind = list.filter(x => x.g <= 0).slice(0, N);
   const row = x => { const s = x.g / v; return `<div class="rr" style="--rc:${x.c}"><span class="rg ${s > 0 ? 'a' : 'b'}">${s > 0 ? '+' : '−'}${fmtSec(s)}</span><span class="rn">${x.n}</span><span class="rw">${x.r}</span></div>`; };
   $('rlist').innerHTML = ahead.map(row).join('') + `<div class="rr me"><span class="rg">●</span><span class="rn">${player.name || 'Du'}</span><span class="rw">${(P / S.kg).toFixed(1)}<small>W/kg</small></span></div>` + behind.map(row).join('');
@@ -897,6 +956,7 @@ function drawMap(c) {
   const dot = (s, lane, col, r) => { const p = R.pos(s, lane, tmpV3); x.beginPath(); x.arc(p.x, p.z, lw(r), 0, 6.283); x.fillStyle = col; x.fill(); x.lineWidth = lw(1.2); x.strokeStyle = '#061024'; x.stroke(); };
   for (const b of BOTS) dot(b.s, b.lane, hexCol(b.col), near ? 4 : 3);
   dot(ghost.s, ghost.lane, '#ff4fd8', near ? 4 : 3);
+  for (const g of shadows) if (g.on) dot(g.s, g.lane, g.own ? '#9ff7ec' : '#cbbcff', near ? 4 : 3);
   // du: pil i färdriktningen med glöd
   x.save(); x.translate(me.x, me.z); x.rotate(Math.atan2(tz, tx) + Math.PI / 2);
   x.shadowColor = '#3ff2e0'; x.shadowBlur = 14 * D; x.fillStyle = '#3ff2e0'; x.strokeStyle = '#fff'; x.lineWidth = lw(1.5);
@@ -947,20 +1007,114 @@ function renderStrava() {
    <div class="row"><input id="stId" placeholder="Client ID" value="${c.id || ''}" inputmode="numeric"><input id="stSec" placeholder="Client Secret" value="${c.secret || ''}" type="password"><button class="pri" id="stGo">Koppla Strava</button></div>`;
   $('stGo').onclick = () => { const id = $('stId').value, sec = $('stSec').value; if (!id || !sec) return toast('Fyll i både Client ID och Client Secret'); Strava.setApp(id, sec); Strava.authorize(); };
 }
-function renderGarage() {
-  const el = $('garage'), st = Bikes.stats(), admin = Prof.active().admin;
-  const pct = (v, m) => m ? Math.min(100, v / m * 100) : 100;
-  el.innerHTML = `<p class="st">Du har cyklat <b>${st.km.toFixed(0)} km</b> i appen. Bästa snittfart på ett pass (minst 10 min): <b>${st.best.toFixed(1)} km/h</b>. Cykeln påverkar den virtuella farten, inte watten du trampar.</p>
-   <div class="garage">${Bikes.BIKES.map(b => {
+// ---------- cykelgaraget: din cykel på en lysande scen, sorterad i avdelningar ----------
+function renderGarage() { // startsidan: vald cykel + knapp
+  const st = Bikes.stats();
+  $('garage').innerHTML = `<div id="wardrobeBtn"><button class="pri" id="bGarage">🚲 Öppna garaget</button><span class="st">Du kör <b>${BIKE.icon} ${BIKE.name}</b>. Du har cyklat <b>${st.km.toFixed(0)} km</b> i appen, bästa snittfart ${st.best.toFixed(1)} km/h. Nya cyklar låses upp ju mer och snabbare du cyklar.</span></div>`;
+  $('bGarage').onclick = openGarage;
+}
+let gCat = null, gBike0 = null;
+function openGarage() {
+  gBike0 = BIKE.id; gCat = (Bikes.CATS.find(c => c[2].includes(BIKE.id)) || Bikes.CATS[0])[0];
+  renderGarageView(); $('start').classList.add('hidden'); $('garageView').classList.remove('hidden');
+  world.orbit = { a: 1.2, r: 3.6, h: 1.1 };
+}
+function closeGarage(keep) {
+  if (!keep && BIKE.id !== gBike0) setBike(gBike0);
+  world.orbit = null; world._cam = null;
+  $('garageView').classList.add('hidden'); $('start').classList.remove('hidden'); renderGarage();
+  if (keep) toast(BIKE.icon + ' ' + BIKE.name + ' vald');
+}
+function renderGarageView() {
+  const st = Bikes.stats(), admin = Prof.active().admin, pct = (v, m) => m ? Math.min(100, v / m * 100) : 100;
+  $('gvTabs').innerHTML = Bikes.CATS.map(([id, n]) => `<button data-c="${id}" class="${id === gCat ? 'on' : ''}">${n}</button>`).join('');
+  $('gvTabs').querySelectorAll('button').forEach(b => b.onclick = () => { gCat = b.dataset.c; renderGarageView(); const first = Bikes.CATS.find(c => c[0] === gCat)[2].find(id => bikeOK(id)); if (first && first !== BIKE.id) setBike(first); });
+  const ids = Bikes.CATS.find(c => c[0] === gCat)[2];
+  $('gvList').innerHTML = `<p class="st" style="margin:8px 0">Du har cyklat <b>${st.km.toFixed(0)} km</b>. Bästa snittfart på ett pass (minst 10 min): <b>${st.best.toFixed(1)} km/h</b>. Cykeln påverkar den virtuella farten, inte watten du trampar.</p>
+   <div class="garage">${ids.map(id => Bikes.byId(id)).map(b => {
      const ok = bikeOK(b.id), cur = b.id === BIKE.id;
      const eff = Math.round((b.cda / 0.32 - 1) * 100), effTxt = eff ? `Luftmotstånd ${eff > 0 ? '+' : ''}${eff} %` : 'Standard';
      const req = ok ? '' : `<div class="req">🔒 ${b.km} km${b.spd ? ` och snitt ${b.spd} km/h` : ''}<div class="pbar"><i style="width:${Math.min(pct(st.km, b.km), b.spd ? pct(st.best, b.spd) : 100)}%"></i></div></div>`;
-     return `<div class="bike${ok ? '' : ' locked'}${cur ? ' cur' : ''}" data-id="${b.id}"><div class="bi">${b.icon}</div><b>${b.name}</b><small>${b.era} · ${effTxt}${b.kg ? ` · ${b.kg > 0 ? '+' : ''}${b.kg} kg` : ''}</small><span>${b.desc}</span>${req}${cur ? '<em>✓ Vald</em>' : ''}</div>`;
+     return `<div class="bike${ok ? '' : ' locked'}${cur ? ' cur' : ''}" data-id="${b.id}"><div class="bi">${b.icon}</div><b>${b.name}</b><small>${b.era} · ${effTxt}${b.kg ? ` · ${b.kg > 0 ? '+' : ''}${b.kg} kg` : ''}</small><span>${b.desc}</span>${req}${cur ? '<em>✓ På scenen</em>' : ''}</div>`;
    }).join('')}</div>
-   ${admin ? `<label style="font-size:13px;opacity:.75"><input type="checkbox" id="allBikes" ${S.allBikes ? 'checked' : ''}> Lås upp alla cyklar (admin, för test)</label>` : ''}`;
-  el.querySelectorAll('.bike').forEach(d => d.onclick = () => { if (!bikeOK(d.dataset.id)) return toast('🔒 Den cykeln är inte upplåst än'); setBike(d.dataset.id); renderGarage(); toast(BIKE.icon + ' ' + BIKE.name + ' vald'); });
-  if ($('allBikes')) $('allBikes').onchange = e => { S.allBikes = e.target.checked; saveS(); if (!bikeOK(BIKE.id)) setBike('road'); renderGarage(); };
+   ${admin ? `<label style="font-size:13px;opacity:.75"><input type="checkbox" id="allBikes" ${S.allBikes ? 'checked' : ''}> Lås upp alla cyklar och kit (admin, för test)</label>` : ''}`;
+  $('gvList').querySelectorAll('.bike').forEach(d => d.onclick = () => { if (!bikeOK(d.dataset.id)) return toast('🔒 Den cykeln är inte upplåst än'); setBike(d.dataset.id); renderGarageView(); });
+  if ($('allBikes')) $('allBikes').onchange = e => { S.allBikes = e.target.checked; saveS(); if (!bikeOK(BIKE.id)) setBike('road'); renderGarageView(); };
 }
+$('gvDone').onclick = () => closeGarage(true);
+$('gvCancel').onclick = () => closeGarage(false);
+
+// ---------- topplistan på startsidan ----------
+const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function renderBoard() {
+  const el = $('board'), l = LB.list(CK), me = Prof.active().id, km = (R.L / 1000).toFixed(1).replace('.', ',');
+  if (!l.length) { el.innerHTML = `Inga varv på ${R.ROUTE.name} än. Kör ett helt varv (${km} km) med cykeln ansluten så hamnar du här. Nästa gång cyklar ditt bästa varv bredvid dig som en skugga.`; return; }
+  const day = ts => new Date(ts).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' });
+  el.innerHTML = `Bästa varvet på ${R.ROUTE.name} (${km} km) för alla profiler på den här enheten. De tre snabbaste och ditt eget bästa varv cyklar med som skuggor 👻.
+   <table class="lb">${l.slice(0, 10).map((e, i) => `<tr class="${e.id === me ? 'me' : ''}"><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><b>${escH(e.who)}</b></td><td><b>${fmt(e.t)}</b></td><td>${String(e.kmh).replace('.', ',')} <small>km/h</small></td><td>${e.w} <small>W</small></td><td><small>${day(e.date)}</small></td></tr>`).join('')}</table>`;
+}
+
+// ---------- garderoben ----------
+const PAL = [0x3ff2e0, 0x1fa2ff, 0x1546a8, 0x0d1b3d, 0x7b3fe4, 0xff4fd8, 0xd32f2f, 0xff7a1a, 0xffd600, 0x9be22d, 0x2e7d32, 0xf4f4f4, 0x8a8f99, 0x18191c];
+const SKINS = [0xf6d3bd, 0xeec4a2, 0xe0ac84, 0xd9a27c, 0xc98d62, 0xa86e48, 0x7a4b30, 0x5a3826, 0x3e2619];
+const HAIRS = [0xe6d19a, 0xd2b072, 0xb0542c, 0x4a3222, 0x2a1c14, 0x0f0c0b, 0xc2beb8, 0xeeeeee];
+const DESIGNS = [['band', 'Smal rand'], ['chest', 'Bred bröstrand'], ['hoops', 'Ränder'], ['diagonal', 'Snett band'], ['zigzag', 'Sicksack'], ['lower', 'Tvåfärgad'], ['shoulders', 'Färgade axlar'], ['sides', 'Sidpaneler'], ['split', 'Delad'], ['stripe', 'Mittrand'], ['plain', 'Enfärgad']];
+const LENSES = [0x3a3f9a, 0x2bd97c, 0xff6a3d, 0xff4fd8, 0xffd600, 0x1fa2ff, 0x18191c, 0x8a5a2a];
+const KITS = [
+  { id: 'norrsken', name: 'Norrsken', km: 0, k: { jersey: 0x3ff2e0, accent: 0xffffff, helmet: 0xffffff, shorts: 0x15171c, sock: 0xf2f2f2, shoe: 0xf4f4f4, glove: 0x1b1b1f, design: 'band' } },
+  { id: 'pro', name: 'Norrsken Pro', km: 0, k: { jersey: 0xf2f4f6, accent: 0x3ff2e0, helmet: 0xf4f4f4, shorts: 0xf2f4f6, sock: 0xf4f4f4, shoe: 0xf4f4f4, glove: 0x18191c, design: 'sides', hem: true, lens: 0x2bd97c } },
+  { id: 'neonretro', name: 'Neonretro', km: 0, k: { jersey: 0x7b3fe4, accent: 0xff4fd8, helmet: 0xff4fd8, shorts: 0x7b3fe4, sock: 0x3ff2e0, shoe: 0xff4fd8, glove: 0xff4fd8, design: 'zigzag', hem: true, lens: 0xff6a3d } },
+  { id: 'klattraren', name: 'Klättraren', km: 0, k: { jersey: 0x1b2a4a, accent: 0xff6a3d, helmet: 0x1b2a4a, shorts: 0x1b2a4a, sock: 0x1b2a4a, shoe: 0x18191c, glove: 0x1b2a4a, design: 'diagonal', hem: true, lens: 0xff6a3d } },
+  { id: 'okenkust', name: 'Ökenkust', km: 0, k: { jersey: 0xc0573e, accent: 0xd9c39a, helmet: 0xb8ad8a, shorts: 0x5a5c3a, sock: 0xc8b48a, shoe: 0x8a6a48, glove: 0x8a6a48, design: 'lower', hem: false, lens: 0x8a5a2a } },
+  { id: 'lingon', name: 'Lingon', km: 0, k: { jersey: 0xc62828, accent: 0xffffff, helmet: 0xffffff, shorts: 0x15171c, sock: 0xffffff, shoe: 0xf4f4f4, glove: 0x1b1b1f, design: 'hoops' } },
+  { id: 'polarnatt', name: 'Polarnatt', km: 0, k: { jersey: 0x0d1b3d, accent: 0x3ff2e0, helmet: 0x0d1b3d, shorts: 0x0d1b3d, sock: 0x0d1b3d, shoe: 0x18191c, glove: 0x0d1b3d, design: 'chest' } },
+  { id: 'isbjorn', name: 'Isbjörn', km: 0, k: { jersey: 0xf4f4f4, accent: 0x1fa2ff, helmet: 0xf4f4f4, shorts: 0x15171c, sock: 0xf4f4f4, shoe: 0xf4f4f4, glove: 0x1fa2ff, design: 'sides' } },
+  { id: 'midsommar', name: 'Midsommar', km: 50, k: { jersey: 0x1546a8, accent: 0xffd600, helmet: 0xffd600, shorts: 0x0d1b3d, sock: 0xffd600, shoe: 0xf4f4f4, glove: 0x1546a8, design: 'chest' } },
+  { id: 'glod', name: 'Glöd', km: 100, k: { jersey: 0xff7a1a, accent: 0x18191c, helmet: 0x18191c, shorts: 0x18191c, sock: 0xff7a1a, shoe: 0x18191c, glove: 0x18191c, design: 'split' } },
+  { id: 'neonnatt', name: 'Neonnatt', km: 200, k: { jersey: 0x18191c, accent: 0xff4fd8, helmet: 0xff4fd8, shorts: 0x18191c, sock: 0xff4fd8, shoe: 0x18191c, glove: 0xff4fd8, design: 'stripe' } },
+  { id: 'aurora', name: 'Aurora', km: 400, k: { jersey: 0x2bd97c, accent: 0x7b3fe4, helmet: 0x7b3fe4, shorts: 0x0d1b3d, sock: 0x2bd97c, shoe: 0xf4f4f4, glove: 0x7b3fe4, design: 'shoulders' } },
+  { id: 'guld', name: 'Guldkalaset', km: 750, k: { jersey: 0xd4a52a, accent: 0x18191c, helmet: 0xd4a52a, shorts: 0x18191c, sock: 0xd4a52a, shoe: 0x18191c, glove: 0x18191c, design: 'band' } },
+];
+const COLS = [['jersey', 'Tröja'], ['accent', 'Tröjans andra färg'], ['helmet', 'Hjälm'], ['shorts', 'Byxor'], ['sock', 'Strumpor'], ['shoe', 'Skor'], ['glove', 'Handskar']];
+const hex6 = c => '#' + c.toString(16).padStart(6, '0');
+const kitOK = k => k.km <= Bikes.stats().km || S.allBikes;
+let wDraft = null;
+function openWardrobe() {
+  wDraft = kitOf(S.kit); renderWardrobe();
+  $('start').classList.add('hidden'); $('wardrobe').classList.remove('hidden');
+  world.orbit = { a: 0.6, r: 3.4, h: 1.25 };
+}
+function closeWardrobe(save) {
+  if (save) { S.kit = wDraft; saveS(); toast('👕 Sparat i garderoben'); } else rebuildPlayer(S.kit);
+  world.orbit = null; world._cam = null; wDraft = null;
+  $('wardrobe').classList.add('hidden'); $('start').classList.remove('hidden');
+}
+let wTimer = 0;
+function wSet(o) { Object.assign(wDraft, o); renderWardrobe(); clearTimeout(wTimer); wTimer = setTimeout(() => wDraft && rebuildPlayer(wDraft), 30); }
+function renderWardrobe() {
+  const k = wDraft, st = Bikes.stats();
+  const same = (kk) => COLS.every(([f]) => kk.k[f] === k[f]) && kk.k.design === k.design && !!kk.k.hem === !!k.hem;
+  $('wKits').innerHTML = KITS.map(kk => { const ok = kitOK(kk); return `<button class="kit${ok ? '' : ' locked'}${same(kk) ? ' on' : ''}" data-id="${kk.id}"><i style="background:linear-gradient(180deg,${hex6(kk.k.jersey)} 0 45%,${hex6(kk.k.accent)} 45% 62%,${hex6(kk.k.jersey)} 62% 80%,${hex6(kk.k.shorts)} 80%)"></i>${kk.name}${ok ? '' : `<small>🔒 ${kk.km} km</small>`}</button>`; }).join('');
+  $('wKits').querySelectorAll('.kit').forEach(b => b.onclick = () => { const kk = KITS.find(x => x.id === b.dataset.id); if (!kitOK(kk)) return toast(`🔒 Låses upp när du cyklat ${kk.km} km (du har ${st.km.toFixed(0)} km)`); wSet({ hem: false, lens: KIT0.lens, ...kk.k }); });
+  const chips = (id, list, field) => { $(id).innerHTML = list.map(([v, n]) => `<button data-v="${v}" class="${String(k[field]) === String(v) ? 'on' : ''}">${n}</button>`).join(''); $(id).querySelectorAll('button').forEach(b => b.onclick = () => { const v = b.dataset.v; wSet({ [field]: v === 'null' ? null : v === 'true' ? true : v === 'false' ? false : v }); }); };
+  chips('wDesign', DESIGNS, 'design');
+  $('wDesign').insertAdjacentHTML('beforeend', `<button id="wHem" class="${k.hem ? 'on' : ''}">${k.hem ? '✓' : '+'} Kant på byxorna</button>`); $('wHem').onclick = () => wSet({ hem: !k.hem });
+  chips('wBody', [['false', 'Man'], ['true', 'Kvinna']], 'female');
+  chips('wHairStyle', [['short', 'Kort hår'], ['curly', 'Lockigt'], ['slick', 'Bakåtkammat'], ['bun', 'Knut'], ['bald', 'Inget hår']], 'hairStyle');
+  chips('wBeard', [['null', 'Inget skägg'], ['stubble', 'Skäggstubb'], ['mustache', 'Mustasch'], ['full', 'Helskägg']], 'beard');
+  const sw = (field, label, pal) => `<h3>${label}</h3><div class="sw" data-f="${field}">${pal.map(c => `<button data-c="${c}" class="${k[field] === c ? 'on' : ''}" style="background:${hex6(c)}" title="${hex6(c)}"></button>`).join('')}<input type="color" value="${hex6(k[field])}" title="Egen färg"></div>`;
+  $('wCols').innerHTML = COLS.map(([f, n]) => sw(f, n, PAL)).join('') + sw('lens', 'Solglasögon', LENSES);
+  $('wLooks').innerHTML = sw('skin', 'Hudton', SKINS) + sw('hair', 'Hårfärg', HAIRS);
+  for (const box of $('wardrobe').querySelectorAll('.sw')) {
+    const f = box.dataset.f;
+    box.querySelectorAll('button').forEach(b => b.onclick = () => wSet({ [f]: +b.dataset.c }));
+    box.querySelector('input').onchange = e => wSet({ [f]: parseInt(e.target.value.slice(1), 16) });
+  }
+}
+$('bWardrobe').onclick = openWardrobe;
+$('wDone').onclick = () => closeWardrobe(true);
+$('wCancel').onclick = () => closeWardrobe(false);
+
 function renderWatch() {
   const el = $('watch');
   const st = !Strava.connected() ? '<p>Koppla Strava ovan först, så kan appen hämta passen automatiskt från Garmin och Apple Watch.</p>'
@@ -1007,7 +1161,7 @@ function renderForm() {
   $('formtxt').innerHTML = `<span style="color:#4fa8ff">■ Kondition (CTL) ${C[N].toFixed(0)}</span> · <span style="color:#ff4fd8">■ Trötthet (ATL) ${Aa[N].toFixed(0)}</span> · <span style="color:${tsb >= 0 ? '#7dff6a' : '#ff8a8a'}">■ Form (TSB) ${tsb.toFixed(0)}</span> · <span style="color:#ffd84f">FTP ${S.ftp} W</span><br>Senaste 90 dagarna, cykelpass i appen plus pass du hämtat från klockan. Form över 0 = utvilad, under −20 = tungt belastad.`;
 }
 function renderList() {
-  renderResume(); renderToday(); renderStrava(); renderWatch(); renderGarage(); setTimeout(renderForm, 50);
+  renderResume(); renderToday(); renderStrava(); renderWatch(); renderGarage(); renderBoard(); setTimeout(renderForm, 50);
   const g = $('wklist'); g.innerHTML = '';
   allWorkouts().forEach(w => {
     const d = document.createElement('div'); d.className = 'wk';
@@ -1043,13 +1197,14 @@ function loop() {
     if (run) { ride.t += dt; acc += dt; if (acc >= 1) { acc -= 1; sample(); } }
     }
   } else { // förhandsvisning på startsidan
-    live.p = 0; player.d += 9 * dt; player.s = player.d % R.L; player.v = 9;
+    live.p = 0; if (!world.orbit) { player.d += 9 * dt; player.s = player.d % R.L; player.v = 9; } // står still i garderoben
     for (const b of BOTS) { if (b.vBase) { b.v = b.vBase / 3.6; b.d += b.v * dt; b.s = ((b.d % R.L) + R.L) % R.L; } else stepRider(b, b.wkg * b.mass, dt, b.cda || 0.33); }
     stepRider(ghost, S.ftp * S.impct / 100, dt, 0.32);
   }
-  placeObj(player, dt, ride.on ? live.cad : 80);
-  for (const b of BOTS) placeObj(b, dt, b.v > 0.5 ? 85 : 0);
-  placeObj(ghost, dt, 88);
+  placeObj(player, dt, ride.on ? live.cad : 80); if (world.orbit) player.obj.position.y += 0.34; // upp på scenen
+  for (const b of BOTS) { b.obj.visible = !world.orbit; placeObj(b, dt, b.v > 0.5 ? 85 : 0); } // garderoben: bara du på scenen
+  ghost.obj.visible = !world.orbit; placeObj(ghost, dt, 88);
+  stepShadows(dt);
   // spökåkare från ditt PB på aktivt segment
   const actSeg = ride.on && R.SEGMENTS.find(sg => ride.segActive[sg.id] && PBT[pbKey(sg)]);
   if (actSeg) {
@@ -1108,5 +1263,5 @@ function gfxAdapt(fps) {
   if (IOS && !navigator.bluetooth) setConn('På iPhone: öppna sidan i appen <a href="https://apps.apple.com/app/id1492822055">Bluefy</a> för att kunna ansluta cykeln. Simulatorn fungerar här.', false);
   else if (!navigator.bluetooth) setConn('Den här webbläsaren saknar Bluetooth. Använd Chrome/Edge på datorn eller Bluefy på iPhone.', false);
   requestAnimationFrame(loop);
-  window.__nr = { live, L: R.L, pos: R.pos, THREE, ride, player, startRide, WORKOUTS, sim, step, sample, hud, world, BOTS, B, R }; // för test
+  window.__nr = { live, L: R.L, pos: R.pos, THREE, ride, player, startRide, WORKOUTS, sim, step, sample, hud, world, BOTS, B, R, live }; // för test
 })();
