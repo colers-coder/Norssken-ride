@@ -6,11 +6,11 @@ import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from './vendor/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 import { FXAAShader } from './vendor/jsm/shaders/FXAAShader.js';
-import * as R from './route.js?v=202612261554';
-import * as D from './desert.js?v=202612261554';
-import * as BD from './body.js?v=202612261554';
-import * as MT from './mats.js?v=202612261554';
-import * as LM from './landmarks.js?v=202612261554';
+import * as R from './route.js?v=202612261916';
+import * as D from './desert.js?v=202612261916';
+import * as BD from './body.js?v=202612261916';
+import * as MT from './mats.js?v=202612261916';
+import * as LM from './landmarks.js?v=202612261916';
 
 const { smooth } = R;
 const V = () => new THREE.Vector3();
@@ -657,8 +657,23 @@ export class World {
       this.composer.addPass(new OutputPass());
       this.fxaa = new ShaderPass(FXAAShader); this.fxaa.enabled = false; this.composer.addPass(this.fxaa);
       // blom i lägre upplösning på svagare grafik
+      // Blommans första steg läser bilden i lägre upplösning. Med en enda läsning per pixel föll små ljus
+      // (ljusslingor, fönster, neon) in och ur mellan bilderna och blinkade som fyrkanter. Nu tas ett
+      // medelvärde av 9 läsningar över hela ytan, där extremt ljusa pixlar väger mindre, och tröskeln är mjuk.
+      const hp = this.bloom.materialHighPassFilter; hp.uniforms.uTx = { value: new THREE.Vector2(1 / 128, 1 / 128) };
+      hp.fragmentShader = `uniform sampler2D tDiffuse; uniform float luminosityThreshold; uniform float smoothWidth; uniform vec2 uTx; varying vec2 vUv;
+        void main() {
+          vec3 sum = vec3(0.); float ws = 0.;
+          for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            vec3 c = texture2D(tDiffuse, vUv + vec2(float(i), float(j)) * uTx * 0.36).rgb;
+            float w = 1. / (1. + dot(c, vec3(0.2126, 0.7152, 0.0722))); sum += c * w; ws += w;
+          }
+          vec3 c = sum / ws; float v = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          gl_FragColor = vec4(c * smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, v), 1.);
+        }`;
+      hp.needsUpdate = true; this.bloom.highPassUniforms.smoothWidth.value = 0.45;
       const bs = this.bloom.setSize.bind(this.bloom); this.bloomScale = 1;
-      this.bloom.setSize = (w, h) => bs(Math.max(32, Math.round(w * this.bloomScale)), Math.max(32, Math.round(h * this.bloomScale)));
+      this.bloom.setSize = (w, h) => { bs(Math.max(32, Math.round(w * this.bloomScale)), Math.max(32, Math.round(h * this.bloomScale))); const t = this.bloom.renderTargetBright; hp.uniforms.uTx.value.set(1 / t.width, 1 / t.height); };
       this.gpu = gpuName(r); this.setTier(startTier(this.gpu));
       MT.load(r); this.detMat = MT.objectMat(); // riktiga material laddas medan världen byggs
     }
@@ -1397,7 +1412,7 @@ export class World {
     this.mountains && this.mountains.material.color.setScalar(1 - ph * 0.75);
     this.waterMat && this.waterMat.specular && this.waterMat.specular.set(0xffd2a0).lerp(new THREE.Color(0x60ffb0), ph);
     for (const f of this.night) f(ph);
-    if (this.bloom) { this.bloom.strength = 0.28 + ph * 0.5; this.bloom.threshold = 1.15 - ph * 0.2; }
+    if (this.bloom) { this.bloom.strength = 0.3 + ph * 0.6; this.bloom.threshold = 1.05 - ph * 0.15; }
     if (this._envPh == null || Math.abs(ph - this._envPh) > 0.08) this.updateEnv();
     this.renderer.toneMappingExposure = 1.05 + ph * 0.25;
   }

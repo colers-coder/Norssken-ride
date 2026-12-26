@@ -407,7 +407,7 @@ export function city(world) {
     if (gb.empty) continue; const m = new THREE.Mesh(gb.build(), mat); m.castShadow = shadow && H.HQ; m.receiveShadow = shadow; m.userData.keepMat = mat !== H.lambertVC; sc.add(m);
   }
   world.night.push(ph => { mH.emissiveIntensity = ph * 1.25; mT.emissiveIntensity = ph * 1.15; mN.color.setScalar(0.62 + ph * 2.4); mS.color.setScalar(0.9 + ph * 1.8); });
-  world.anim.push(t => { const ph = world.phase || 0; mR.color.setScalar((0.35 + ph * 3) * (Math.sin(t * 2.6) > 0.55 ? 1 : 0.2)); });
+  world.anim.push(t => { const ph = world.phase || 0, k = 0.5 + 0.5 * Math.sin(t * 1.6); mR.color.setScalar((0.35 + ph * 1.4) * (0.3 + 0.7 * k * k)); }); // varningsljusen på tornen pulserar mjukt i stället för att blinka
   boulevard(world, r);
   beach(world, r);
   boardwalk(world);
