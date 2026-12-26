@@ -447,28 +447,67 @@ function boulevard(world, r) {
   const cols = [0xff7eb6, 0x3fd2c7, 0xfff3d6, 0xe8453c, 0x7fb2ff, 0xffd166], lists = cols.map(() => []);
   for (const side of [-1, 1]) for (let s = 0; s < R.L; s += 6.5) {
     if (zoneK(s) !== 'city' && !(zoneK(s) === 'beach' && side > 0)) continue; if (r() > 0.2) continue;
-    lists[Math.floor(r() * cols.length)].push(frame(s, side * 3.85, side, R.elev(s) + 0.04));
+    lists[Math.floor(r() * cols.length)].push(frame(s, side * 4.3, side, R.elev(s) + 0.04));
   }
   cols.forEach((c, i) => lists[i].length && sc.add(instM(i % 2 ? sportsCarGeo(c) : carGeo(c), H.lambertVC, lists[i])));
 }
 // Låg, kilformad sportbil (påhittad form) längs lokal x
+// Mjuk bilkaross: tvärsnitt längs bilen (lokal x, fronten mot +x) med rundade sidor och kupé,
+// rutor i glasfärg och utjämnade normaler. o: L längd, W halv bredd, belt(t), roof(t) 0–1, top(t), open = cabriolet.
+function loftBody(gb, col, o) {
+  const c = C(col), glass = C(0x16222e), sill = C(0x1b1d22), inside = C(0x2a2320), NI = 34, L = o.L;
+  const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const rows = [], kinds = [];
+  for (let i = 0; i <= NI; i++) {
+    const t = i / NI, x = -L / 2 + L * t, e = Math.abs(t - 0.5) * 2;
+    const w = o.W * (1 - 0.2 * Math.pow(e, 3)) * (t > 0.5 ? 1 - 0.1 * sm(0.75, 1, t) : 1), zb = 0.2 + 0.1 * Math.pow(e, 4), zs = o.belt(t), r = o.roof(t), zt = zs + 0.035 + r * (o.top(t) - zs - 0.035);
+    const wg = w * (0.96 - 0.1 * r), wr = w * (0.96 - 0.26 * r);
+    const half = [[0, zb], [w * 0.9, zb], [w, zb + 0.13], [w * 1.0, zs - 0.12], [w * 0.97, zs - 0.01], [wg, zs + 0.02], [wr, zt - 0.05], [wr * 0.75, zt - 0.005], [0, zt]];
+    const kd = ['s', 's', 'b', 'b', 'b', o.open && r > 0.3 ? 'i' : r > 0.35 ? 'g' : 'b', r > 0.2 && r < 0.92 && !o.open ? 'g' : o.open && r > 0.3 ? 'i' : 'b', o.open && r > 0.3 ? 'i' : r > 0.2 && r < 0.92 ? 'g' : 'b', 'b'];
+    const ring = [], kr = [];
+    for (let j = 0; j < half.length; j++) { ring.push(v3(x, half[j][1], half[j][0])); kr.push(kd[j]); }
+    for (let j = half.length - 2; j >= 0; j--) { ring.push(v3(x, half[j][1], -half[j][0])); kr.push(kd[j]); }
+    const H8 = half.length - 1; for (let m = 0; m < kr.length; m++) kr[m] = m < H8 ? kd[m] : kd[2 * H8 - 1 - m]; // sorten gäller sträckan m → m+1
+    rows.push(ring); kinds.push(kr);
+  }
+  const NJ = rows[0].length, nrm = rows.map(() => []), a = v3(0, 0, 0), b = v3(0, 0, 0);
+  for (let i = 0; i <= NI; i++) for (let j = 0; j < NJ; j++) {
+    const P = rows[i], jp = Math.min(NJ - 1, j + 1), jm = Math.max(0, j - 1), ip = Math.min(NI, i + 1), im = Math.max(0, i - 1);
+    a.subVectors(P[jp], P[jm]); b.subVectors(rows[ip][j], rows[im][j]); const n = new THREE.Vector3().crossVectors(b, a).normalize();
+    const out = v3(0, P[j].y - 0.55, P[j].z); if (n.dot(out) < 0) n.negate(); nrm[i].push(n);
+  }
+  const colOf = k => k === 'g' ? glass : k === 's' ? sill : k === 'i' ? inside : c;
+  for (let i = 0; i < NI; i++) for (let j = 0; j < NJ - 1; j++) {
+    const k = kinds[i][j] === kinds[i + 1][j] ? kinds[i][j] : 'b', cc = colOf(k), q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+    const t0 = rows[i][j], t1 = rows[i + 1][j], t2 = rows[i + 1][j + 1], fn = v3(0, 0, 0).subVectors(t1, t0).cross(v3(0, 0, 0).subVectors(t2, t0));
+    const ord = fn.dot(nrm[i][j]) > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    for (const n of ord) { const [ii, jj] = q[n]; gb.vtx(rows[ii][jj], nrm[ii][jj], cc); }
+  }
+  for (const [i, sgn] of [[0, -1], [NI, 1]]) { // nos och bakände
+    const P = rows[i], ctr = P.reduce((m, v) => m.add(v), v3(0, 0, 0)).multiplyScalar(1 / NJ); ctr.x += sgn * 0.06;
+    for (let j = 0; j < NJ - 1; j++) { const n = v3(0, 0, 0).subVectors(P[j + 1], P[j]).cross(v3(0, 0, 0).subVectors(ctr, P[j])); gb.tri(...(n.x * sgn > 0 ? [P[j], P[j + 1], ctr] : [P[j + 1], P[j], ctr]), c); }
+  }
+}
+function wheels(gb, xs, z, r = 0.34) {
+  const dark = C(0x15171b), rim = C(0xc9ced4);
+  for (const x of xs) for (const sz of [-z, z]) { gb.add(new THREE.CylinderGeometry(r, r, 0.26, 16), dark, H.M4(x, r, sz, Math.PI / 2)); gb.add(new THREE.CylinderGeometry(r * 0.64, r * 0.64, 0.28, 12), rim, H.M4(x, r, sz, Math.PI / 2)); }
+}
 function sportsCarGeo(col) {
-  const gb = new GB(), c = C(col), dark = C(0x15171b), glass = C(0x1f2d3a), chrome = C(0xc9ced4), red = C(0xff2a2a);
-  gb.add(boxAt(0, 0.22, 0, 4.4, 0.42, 1.9), c).add(boxAt(1.55, 0.3, 0, 1.4, 0.3, 1.86, 0, 0, -0.12), c).add(boxAt(-1.7, 0.6, 0, 1.0, 0.16, 1.88), c);
-  gb.add(boxAt(-0.2, 0.62, 0, 1.9, 0.42, 1.6), glass).add(boxAt(0.95, 0.6, 0, 0.9, 0.05, 1.5, 0, 0, 0.5), glass);
-  gb.add(boxAt(-2.15, 0.95, 0, 0.35, 0.06, 1.8), c).add(boxAt(-2.15, 0.7, -0.6, 0.12, 0.26, 0.08), dark).add(boxAt(-2.15, 0.7, 0.6, 0.12, 0.26, 0.08), dark); // vinge bak
-  for (const z of [-0.65, 0.65]) gb.add(boxAt(2.18, 0.42, z, 0.06, 0.08, 0.42), 0xfff6d8).add(boxAt(-2.22, 0.45, z, 0.05, 0.08, 0.5), red);
-  for (const x of [-1.4, 1.35]) for (const z of [-0.86, 0.86]) { gb.add(new THREE.CylinderGeometry(0.33, 0.33, 0.26, 14), dark, H.M4(x, 0.33, z, Math.PI / 2)); gb.add(new THREE.CylinderGeometry(0.21, 0.21, 0.28, 10), chrome, H.M4(x, 0.33, z, Math.PI / 2)); }
+  const gb = new GB(), sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  loftBody(gb, col, { L: 4.4, W: 0.96, belt: t => 0.56 + 0.2 * sm(1.0, 0.62, t) + 0.04 * sm(0.3, 0.0, t) - 0.02 * sm(0.12, 0, t), roof: t => sm(0.16, 0.36, t) * sm(0.7, 0.52, t), top: t => 1.2 - 0.25 * Math.pow((t - 0.42) / 0.3, 2) });
+  wheels(gb, [-1.38, 1.35], 0.93);
+  for (const z of [-0.5, 0.5]) gb.add(boxAt(2.08, 0.5, z, 0.14, 0.06, 0.3, 0, 0, -0.35), 0xfff6d8).add(boxAt(-2.18, 0.74, z, 0.06, 0.07, 0.42), 0xff2a2a);
+  gb.add(boxAt(-2.05, 0.92, 0, 0.3, 0.05, 1.7), C(col)).add(boxAt(-2.05, 0.84, -0.55, 0.1, 0.14, 0.06), 0x15171b).add(boxAt(-2.05, 0.84, 0.55, 0.1, 0.14, 0.06), 0x15171b); // vinge bak
   return gb.build();
 }
-function carGeo(col) { // klassisk cabriolet längs lokal x
-  const gb = new GB(), c = C(col), chrome = C(0xd9dde2), dark = C(0x1a1c20), seat = C(0xc9a77c), glass = C(0x9cc0d4);
-  gb.add(boxAt(0, 0.3, 0, 4.5, 0.55, 1.8), c).add(boxAt(1.3, 0.85, 0, 1.6, 0.2, 1.7), c).add(boxAt(-1.5, 0.85, 0, 1.3, 0.25, 1.75), c);
-  for (const z of [-0.8, 0.8]) gb.add(boxAt(-1.75, 1.0, z, 1.0, 0.3, 0.1, 0, 0, -0.25), c);
-  gb.add(boxAt(0.55, 0.85, 0, 0.05, 0.45, 1.6, 0, 0, 0.45), glass).add(boxAt(-0.25, 0.8, 0, 0.4, 0.38, 1.5), seat).add(boxAt(-0.95, 0.8, 0, 0.4, 0.38, 1.5), seat).add(boxAt(0, 0.55, 0, 4.4, 0.05, 1.82), chrome);
-  for (const x of [-2.28, 2.28]) gb.add(boxAt(x, 0.33, 0, 0.12, 0.16, 1.84), chrome);
-  for (const z of [-0.6, 0.6]) gb.add(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 10), 0xfff6d8, H.M4(2.26, 0.68, z, 0, 0, Math.PI / 2));
-  for (const x of [-1.45, 1.4]) for (const z of [-0.82, 0.82]) { gb.add(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14), dark, H.M4(x, 0.34, z, Math.PI / 2)); gb.add(new THREE.CylinderGeometry(0.2, 0.2, 0.26, 10), chrome, H.M4(x, 0.34, z, Math.PI / 2)); }
+function carGeo(col) { // klassisk cabriolet med mjuka former, fronten mot +x
+  const gb = new GB(), sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  loftBody(gb, col, { L: 4.6, W: 0.92, open: true, belt: t => 0.74 + 0.08 * sm(0.0, 0.25, t) * sm(1, 0.7, t) + 0.06 * sm(0.2, 0, t), roof: t => sm(0.2, 0.3, t) * sm(0.62, 0.55, t), top: t => 0.6 });
+  wheels(gb, [-1.45, 1.4], 0.9);
+  const seat = C(0xc9a77c), chrome = C(0xd9dde2);
+  gb.add(boxAt(0.62, 1.0, 0, 0.04, 0.38, 1.5, 0, 0, 0.45), C(0x9cc0d4)).add(boxAt(-0.15, 0.82, 0, 0.42, 0.4, 1.4), seat).add(boxAt(-0.85, 0.82, 0, 0.42, 0.4, 1.4), seat);
+  for (const x of [-2.33, 2.33]) gb.add(boxAt(x, 0.36, 0, 0.1, 0.14, 1.7), chrome);
+  for (const z of [-0.6, 0.6]) gb.add(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 10), 0xfff6d8, H.M4(2.3, 0.64, z, 0, 0, Math.PI / 2));
   return gb.build();
 }
 function umbrellaGeo(c) {
@@ -671,7 +710,7 @@ export function oasisAndDesert(world) {
   const sign = (s, side, tex, w = 2.6, h = 1.3) => { const M = frame(s, side * 7.4, side, R.elev(s)); gb.add(boxAt(0, 0, -w * 0.35, 0.1, 2.6, 0.1), 0x9aa0a6, M).add(boxAt(0, 0, w * 0.35, 0.1, 2.6, 0.1), 0x9aa0a6, M).add(boxAt(-side * 0.04, 2.55, 0, 0.04, h + 0.1, w + 0.1), 0x8a9096, M); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: tex })); m.applyMatrix4(at(M, side * 0.02, 2.6 + h / 2, 0).multiply(new THREE.Matrix4().makeRotationY(side * Math.PI / 2))); sc.add(m); };
   sign(KM(2.0), 1, sandSign(['OASEN', '4 km'], '#2e8b57'));
   sign(KM(5.0), 1, sandSign(['PYRAMIDERNA', '8 km']));
-  sign(KM(9.1), 1, sandSign(['FARAOS BACKE', '4 km · 220 hm'], '#b5562c'));
+  sign(KM(10.0), 1, sandSign(['FARAOS BACKE', '2,5 km · 100 hm'], '#b5562c'));
   sign(KM(17.0), 1, sandSign(['PALMSTADEN', '6 km'], '#c2185b'));
   const camelTex = H.canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(128, 14); g.lineTo(246, 236); g.lineTo(10, 236); g.closePath(); g.fill();

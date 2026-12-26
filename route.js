@@ -66,9 +66,10 @@ const KN_KUST = [
 // kanjonen med bron 13–16, klippkusten 16–20, stranden 20–23, staden 23–27, strandpromenaden 27–29.
 const OKM = 29.1;
 const KN_OKEN = [
-  [0, 17], [0.4, 17], [1.5, 22], [2.6, 30], [3.5, 24], [4.4, 33], [5.2, 27], [6, 22], [7, 20], [7.9, 21], [8.5, 20], [9, 24],
-  [9.6, 45], [10.3, 85], [11.05, 125], [11.8, 165], [12.5, 210], [13.05, 240], [13.4, 242], [13.8, 222], [14.2, 196], [14.45, 186],
-  [14.75, 184], [15.05, 180], [15.5, 150], [15.9, 110], [16.3, 82], [16.9, 64], [17.5, 78], [18.2, 58], [18.9, 70], [19.6, 48], [20.1, 32], [20.7, 18],
+  // Faraos backe: 2,5 km i ca 4 % (efter provturen 2026-12-26 var den gamla för lång och nedförsbacken för brant)
+  [0, 17], [0.4, 17], [1.5, 22], [2.6, 30], [3.5, 24], [4.4, 33], [5.2, 27], [6, 22], [7, 20], [7.9, 21], [8.5, 20], [9, 22], [10, 24],
+  [10.5, 25], [11.1, 48], [11.8, 76], [12.5, 104], [13.0, 122], [13.2, 125], [13.5, 124], [14.0, 116], [14.45, 111],
+  [14.75, 110], [15.05, 108], [15.6, 98], [16.3, 84], [16.9, 66], [17.5, 74], [18.2, 58], [18.9, 66], [19.6, 48], [20.1, 32], [20.7, 18],
   [21.5, 16.5], [23.3, 17], [26.2, 17], [28, 17],
 ].map(([k, h]) => [k / OKM, h]);
 const KN = GEOM === 'kust' ? KN_KUST : GEOM === 'oken' ? KN_OKEN : KN_FJALL;
@@ -142,7 +143,7 @@ export function zoneAt(s) {
 export const SEGMENTS = GEOM === 'oken' ? [
   { id: 'oken_spurt', name: 'Neonspurten', kind: 'sprint', a: km(25.6) * L, b: km(26.1) * L, color: '#ff4fd8', icon: '⚡' },
   { id: 'oken_tt', name: 'Klippkusten', kind: 'tt', a: km(16.3) * L, b: km(21.3) * L, color: '#3ff2e0', icon: '⏱' },
-  { id: 'oken_klatt', name: 'Faraos backe', kind: 'climb', a: km(9) * L, b: km(13.3) * L, color: '#ffb02e', icon: '⛰' },
+  { id: 'oken_klatt2', name: 'Faraos backe', kind: 'climb', a: km(10.5) * L, b: km(13.1) * L, color: '#ffb02e', icon: '⛰' },
 ] : GEOM === 'kust' ? [
   { id: 'kust_spurt', name: 'Hamnspurten', kind: 'sprint', a: 0.025 * L, b: 0.037 * L, color: '#3ddc84', icon: '⚡' },
   { id: 'kust_tt', name: 'Strand-TT 10 km', kind: 'tt', a: 0.07 * L, b: 0.07 * L + 10000, color: '#4fa8ff', icon: '⏱' },

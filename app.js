@@ -1,14 +1,14 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js?v=202612211742'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js?v=202612211742';
-import { World, makeRider, nameTag, THREE } from './world.js?v=202612211742';
-import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612211742';
-import { PLAN } from './plan.js?v=202612211742';
-import * as Strava from './strava.js?v=202612211742';
-import * as A from './audio.js?v=202612211742';
-import * as Sync from './sync.js?v=202612211742';
-import * as LB from './board.js?v=202612211742';
-import * as Bikes from './bikes.js?v=202612211742';
+import * as Prof from './profile.js?v=202612261554'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612261554';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612261554';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612261554';
+import { PLAN } from './plan.js?v=202612261554';
+import * as Strava from './strava.js?v=202612261554';
+import * as A from './audio.js?v=202612261554';
+import * as Sync from './sync.js?v=202612261554';
+import * as LB from './board.js?v=202612261554';
+import * as Bikes from './bikes.js?v=202612261554';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -70,7 +70,7 @@ const zoneBpm = z => [Math.round(HRZ[z - 1] * S.maxhr), Math.round(HRZ[z] * S.ma
 
 // ---------- Bluetooth ----------
 const U = n => '0000' + n.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb';
-const FTMS = U(0x1826), IBD = U(0x2ad2), CP = U(0x2ad9), FEAT = U(0x2acc), RESR = U(0x2ad6), HRS = U(0x180d), HRM = U(0x2a37), CPS = U(0x1818), CPM = U(0x2a63);
+const FTMS = U(0x1826), IBD = U(0x2ad2), CP = U(0x2ad9), FMS = U(0x2ada), FEAT = U(0x2acc), RESR = U(0x2ad6), HRS = U(0x180d), HRM = U(0x2a37), CPS = U(0x1818), CPM = U(0x2a63);
 const OPT = [FTMS, HRS, CPS];
 const errTxt = e => (e && (e.message || e.name)) || (typeof e === 'string' ? e : '') || 'okänt fel';
 const withTimeout = (p, ms, what) => Promise.race([p, sleep(ms).then(() => { throw new Error('tidsgräns: ' + what); })]);
@@ -102,12 +102,29 @@ function onCP(e) {
   const op = v.getUint8(1), res = v.getUint8(2);
   if (res !== 1) {
     log(`Cykeln svarade ${res} på kommando ${op.toString(16)}`);
-    if (res === 5) B.cmd = new Map([[0x00, [0x00]], ...B.cmd]); // ta kontroll igen
+    if (res === 5) { B.cmd = new Map([[0x00, [0x00]], ...B.cmd]); lastGrade = null; } // ta kontroll igen; cykeln kan ha nollställt motståndet, så skicka läget igen
     if ((res === 2 || res === 3) && op === 0x11) { B.feat.sim = false; log('Backsimulering stöds inte – använder motståndsnivå'); }
     if ((res === 2 || res === 3) && op === 0x05) { B.feat.power = false; log('ERG stöds inte – använder motståndsnivå'); }
   }
   B.respRes && B.respRes(); B.respRes = null;
 }
+// Cykelns egna besked (FTMS-status): nollställd, tappad styrning, paus och start på cykeln.
+function onStatus(e) {
+  const v = e.target.value; if (!v.byteLength) return; const op = v.getUint8(0);
+  if (op === 0x01 || op === 0xff) { log(op === 1 ? 'Cykeln nollställde motståndet – skickar det igen' : 'Cykeln tog tillbaka styrningen – tar den igen'); kickBike(true); }
+  else if (op === 0x02) { log('Cykeln: stoppad/pausad'); if (ride.on && !ride.paused && !sim.on && ride.cd <= 0) autoPause(); }
+  else if (op === 0x04) { if (ride.autoPaused) autoResume(); }
+  else if (op === 0x07 && v.byteLength > 1) log('Cykeln: nivå ' + v.getUint8(1) / 10);
+}
+// Ta kontroll och starta cykeln igen och skicka motståndet på nytt (efter stopp, nollställning eller tappad styrning).
+function kickBike(control) {
+  if (!B.cp || S.ctrl === 'off' || sim.on) return;
+  if (control) cpSend(0x00, [0x00]);
+  cpSend(0x07, [0x07]); lastGrade = null;
+  if (ride.on && ride.segs) setTimeout(() => applyTarget(true), 500);
+}
+function autoPause() { ride.paused = ride.autoPaused = true; btn('bPause', '▶', 'Fortsätt'); toast('⏸ Pausat – börja trampa så fortsätter du'); }
+function autoResume() { ride.paused = ride.autoPaused = false; ride.zero = 0; btn('bPause', '⏸', 'Paus'); toast('▶ Nu kör vi igen!'); kickBike(false); }
 const setTargetPower = w => { const b = new DataView(new ArrayBuffer(3)); b.setUint8(0, 0x05); b.setInt16(1, Math.round(w), true); cpSend(0x05, [...new Uint8Array(b.buffer)]); };
 const setGrade = g => { const b = new DataView(new ArrayBuffer(7)); b.setUint8(0, 0x11); b.setInt16(1, 0, true); b.setInt16(3, Math.round(g * 100), true); b.setUint8(5, 40); b.setUint8(6, 51); cpSend(0x11, [...new Uint8Array(b.buffer)]); };
 const setResistance = lv => { const [mn, mx] = B.resRange; lv = Math.max(mn, Math.min(mx, lv)); const raw = mx * 10 <= 255 ? Math.round(lv * 10) : Math.round(lv); cpSend(0x04, [0x04, Math.max(0, Math.min(255, raw))]); };
@@ -119,7 +136,7 @@ function parseIBD(v) {
   if (fl & 4) { live.cad = v.getUint16(o, true) / 2; o += 2; }
   if (fl & 8) o += 2;
   if (fl & 16) o += 3;
-  if (fl & 32) o += 2;
+  if (fl & 32) { B.lvl = v.getInt16(o, true); o += 2; } // nivån cykeln själv säger att den står på
   if (fl & 64) { live.p = Math.max(0, v.getInt16(o, true)); o += 2; }
   if (fl & 128) o += 2;
   if (fl & 256) o += 5;
@@ -151,6 +168,7 @@ async function bikeSetup(device) {
       cp.removeEventListener('characteristicvaluechanged', onCP); cp.addEventListener('characteristicvaluechanged', onCP);
       await cp.startNotifications(); B.cp = cp;
       if (S.ctrl !== 'off') { cpSend(0x00, [0x00]); cpSend(0x07, [0x07]); }
+      try { const st = await svc.getCharacteristic(FMS); st.removeEventListener('characteristicvaluechanged', onStatus); st.addEventListener('characteristicvaluechanged', onStatus); await st.startNotifications(); } catch (e) { }
     } catch (e) { B.cp = null; B.feat = { res: false, power: false, sim: false }; log('Ingen styrning av motståndet: ' + errTxt(e)); }
   } else {
     const c = await (await srv.getPrimaryService(CPS)).getCharacteristic(CPM);
@@ -354,13 +372,23 @@ $('nbConn').onclick = async () => { $('nobike').classList.add('hidden'); await c
 $('nbSim').onclick = () => { $('nobike').classList.add('hidden'); sim.on = true; if (pendingWk) startRide(pendingWk, pendingResume); };
 $('nbBack').onclick = () => $('nobike').classList.add('hidden');
 
-const BANDS = [-3, 0, 2.5, 4.5, 6.5], BAND_EDGES = [-2.5, 1.8, 4, 6]; // motståndslägen och lutningsgränser (%)
+// Motståndslägen och lutningsgränser (%). Lättaste läget är en svag nedförsbacke (-1,5 %), inte -3 %:
+// annars släpper cykeln till nivå 1 och det känns som att trampa i luften.
+const BANDS = [-1.5, 0, 2.5, 4.5, 6.5], BAND_EDGES = [-2.5, 1.8, 4, 6];
 const bandIdx = g => { let i = 0; while (i < BAND_EDGES.length && g >= BAND_EDGES[i]) i++; return i; };
+// Fasta nivåer i fri åkning: lätt nedför, lagom på platten och tyngre ju brantare backen är.
+// Aldrig lägsta nivån. Med cykelns egen backsimulering släppte den till nivå 1 i nedförsbackar och svackor.
+// Svårighetsknapparna flyttar alla nivåer: +5 % ≈ en nivå tyngre (på en cykel med 32 nivåer).
+function bandLevel(band) {
+  const [mn, mx, inc] = B.resRange, st = inc > 0 ? inc : 1, f = Math.max(0.16, Math.min(1, (band + 4) / 16 + (ride.adj - 1) * 0.65));
+  return Math.min(mx, Math.max(mn, Math.round((mn + (mx - mn) * f) / st) * st));
+}
+const lvlShown = lv => Math.round(B.resRange[1] < 5 ? lv * 10 : lv); // som cykeln visar nivån
 function sendBand(band) {
   ride.band = band; const g = Math.round(band * ride.adj * 10) / 10; lastGrade = g; lastGradeT = now();
-  if (B.feat.sim) setGrade(g);
-  else if (B.feat.res) { const [mn, mx] = B.resRange; setResistance(mn + (mx - mn) * Math.max(0, Math.min(1, (g + 3) / 14))); }
-  log('Motstånd: backe ' + g + ' %');
+  const useLvl = B.feat.res && (S.ctrl !== 'sim' || !B.feat.sim);
+  if (useLvl) { ride.lvl = bandLevel(band); setResistance(ride.lvl); log('Motstånd: nivå ' + lvlShown(ride.lvl) + ' (backe ' + g + ' %)'); }
+  else if (B.feat.sim) { ride.lvl = null; setGrade(g); log('Motstånd: backe ' + g + ' %'); }
 }
 function curTargetW() { if (!ride.segs) return 0; const s = ride.segs[ride.segIdx]; if (!s) return 0; return Math.max(40, (s[1] + (s[2] - s[1]) * (ride.segT / s[0])) * S.ftp * ride.adj + (s[3]?.hrz ? ride.hrOff : 0)); }
 function applyCtrlMode() { // släpp eller ta kontroll över motståndet
@@ -430,14 +458,14 @@ function endRide() {
 // Avsluta: fråga först, med möjlighet att fortsätta cykla. Åkturen står still medan du väljer.
 $('bEnd').onclick = () => {
   if (!ride.on) return;
-  ride.endWasPaused = ride.paused; ride.paused = true; btn('bPause', '▶', 'Fortsätt');
+  ride.endWasPaused = ride.paused; ride.paused = true; ride.autoPaused = false; btn('bPause', '▶', 'Fortsätt');
   $('endqTxt').textContent = `${(player.d / 1000).toFixed(1).replace('.', ',')} km på ${fmt(ride.t)}. Åkturen är pausad medan du bestämmer dig.`;
   $('endq').classList.remove('hidden');
 };
 $('eqBack').onclick = () => { $('endq').classList.add('hidden'); ride.paused = !!ride.endWasPaused; btn('bPause', ride.paused ? '▶' : '⏸', ride.paused ? 'Fortsätt' : 'Paus'); };
 $('eqSave').onclick = () => { $('endq').classList.add('hidden'); endRide(); };
 $('eqDrop').onclick = () => { $('endq').classList.add('hidden'); endRide(); if (!$('sum').classList.contains('hidden')) discardRide(false); };
-$('bPause').onclick = () => { ride.paused = !ride.paused; btn('bPause', ride.paused ? '▶' : '⏸', ride.paused ? 'Fortsätt' : 'Paus'); };
+$('bPause').onclick = () => { ride.paused = !ride.paused; ride.autoPaused = false; btn('bPause', ride.paused ? '▶' : '⏸', ride.paused ? 'Fortsätt' : 'Paus'); };
 $('bFs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
 $('bErgUp').onclick = () => { ride.adj = +(ride.adj + 0.05).toFixed(2); toast(`Svårighet ${Math.round(ride.adj * 100)} %`); lastGrade = null; if (ride.segs) applyTarget(true); };
 $('bErgDn').onclick = () => { ride.adj = +Math.max(0.3, ride.adj - 0.05).toFixed(2); toast(`Svårighet ${Math.round(ride.adj * 100)} %`); lastGrade = null; if (ride.segs) applyTarget(true); };
@@ -559,6 +587,13 @@ function step(dt) {
   }
   const fresh = sim.on || bikeFresh();
   ride.waiting = !fresh;
+  // Slutar du trampa pausas åkturen efter 3 s, och den fortsätter när du trampar igen.
+  // Har cykeln stått still en stund startas den om och får motståndet på nytt (annars kan den ligga kvar på nivå 1).
+  if (!sim.on) {
+    if (!fresh || (live.cad < 1 && live.p < 1)) ride.zero = (ride.zero || 0) + dt;
+    else { if (ride.zero > 2) kickBike(false); ride.zero = 0; }
+    if (fresh && ride.zero > 3 && ride.t > 5 && !ride.paused) autoPause();
+  }
   if (!fresh) { live.p *= Math.pow(0.2, dt); live.cad *= Math.pow(0.2, dt); }
   const P = live.p;
   // drafting
@@ -589,7 +624,7 @@ function step(dt) {
       if (ride.segIdx >= ride.segs.length) { toast('Passet klart! 🎉'); endRide(); return; }
       applyTarget(true); A.beep(1046, 0.35, 0.25); const n = ride.segs[ride.segIdx]; toast(`${n[3]?.txt ? n[3].txt + ' · ' : ''}${Math.round(n[1] * S.ftp * ride.adj)} W i ${fmt(n[0])}`);
     } else if (s && s[1] !== s[2]) { ergAcc += dt; if (ergAcc > 3) { ergAcc = 0; applyTarget(false); } }
-  } else if (B.cp && !sim.on && S.ctrl === 'all') { // fri åkning: lutningen i lägen, bara riktiga backar
+  } else if (B.cp && !sim.on && (S.ctrl === 'all' || S.ctrl === 'sim')) { // fri åkning: lutningen i lägen, bara riktiga backar
     // Lutningen där du cyklar just nu (80 m bakom till 40 m fram), inte nedförsbacken efter krönet.
     // Tyngre direkt när backen börjar (3 s), lättare först när det har planat ut en stund (8 s).
     // Lättare läge kräver att lutningen ligger klart under gränsen (0,8 %), så att en backe som pendlar
@@ -602,6 +637,8 @@ function step(dt) {
     const change = cur == null || (band > cur ? held > 3 && since > 4 : band < cur && held > 8 && since > 10);
     if (change && band !== cur) sendBand(band);
     else if (lastGrade === null && since > 2) sendBand(cur == null ? band : cur); // efter ändrad svårighet eller ny anslutning
+    else if (cur != null && (since > 45 || (ride.lvl && B.lvl != null && B.lvl < lvlShown(ride.lvl) - 2 && B.lvl <= Math.max(1, lvlShown(B.resRange[0])) && since > 6)))
+      sendBand(cur); // påminn cykeln om läget ibland, och direkt om den själv har släppt till lägsta nivån
   }
   // pulsstyrning: justera watten var 10:e sekund så att pulsen hamnar i zonen
   const cs = ride.segs && ride.segs[ride.segIdx];
@@ -826,7 +863,7 @@ function hud() {
     prog = player.d / ride.wk.dist;
   } else {
     tL = 'Lutning'; tW = `${g >= 0 ? '' : '−'}${Math.abs(g).toFixed(1)} %`; tc = gradeCol(g) === '#ffffff' ? '#7dff6a' : gradeCol(g);
-    tT = S.ctrl !== 'all' ? 'du växlar själv' : (B.feat.sim || B.feat.res) && B.cp ? (ride.band == null ? 'känns i cykeln' : 'cykeln: ' + (ride.band > 0 ? 'backe ' + String(Math.round(ride.band * ride.adj * 10) / 10).replace('.', ',') + ' %' : ride.band < 0 ? 'nedför' : 'plant')) : 'fri åkning';
+    tT = S.ctrl !== 'all' && S.ctrl !== 'sim' ? 'du växlar själv' : (B.feat.sim || B.feat.res) && B.cp ? (ride.band == null ? 'känns i cykeln' : ride.lvl ? 'cykeln: nivå ' + lvlShown(ride.lvl) : 'cykeln: ' + (ride.band > 0 ? 'backe ' + String(Math.round(ride.band * ride.adj * 10) / 10).replace('.', ',') + ' %' : ride.band < 0 ? 'nedför' : 'plant')) : 'fri åkning';
     $('pw').style.color = P > 5 ? zoneColor(P / S.ftp) : ''; $('intv').textContent = ''; $('cadt').textContent = 'kadens'; $('cad').style.color = '';
     prog = player.s / R.L;
   }
@@ -1206,10 +1243,13 @@ let last = now(), acc = 0, hudAcc = 0, T = 0, fpsN = 0, fpsT = 0;
 function loop() {
   const t = now(), dt = Math.min(0.1, (t - last) / 1000); last = t; T += dt;
   if (ride.on) {
+    if (ride.autoPaused && ride.paused && bikeFresh() && (live.cad > 10 || live.p > 15)) autoResume();
     const run = !ride.paused && !ride.waiting;
     if (ride.cd > 0) { countdown(dt); }
     else {
-    if (!ride.paused) step(dt);
+    // Kommer det ingen data från cykeln står allt still (efter 2 s), i stället för att du och de andra rullar vidare.
+    const dataOk = sim.on || bikeFresh(); ride.waitT = dataOk ? 0 : (ride.waitT || 0) + dt;
+    if (!ride.paused && ride.waitT < 2) step(dt); else if (!dataOk) ride.waiting = true;
     if (run) { ride.t += dt; acc += dt; if (acc >= 1) { acc -= 1; sample(); } }
     }
   } else { // förhandsvisning på startsidan

@@ -6,11 +6,11 @@ import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from './vendor/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
 import { FXAAShader } from './vendor/jsm/shaders/FXAAShader.js';
-import * as R from './route.js?v=202612211742';
-import * as D from './desert.js?v=202612211742';
-import * as BD from './body.js?v=202612211742';
-import * as MT from './mats.js?v=202612211742';
-import * as LM from './landmarks.js?v=202612211742';
+import * as R from './route.js?v=202612261554';
+import * as D from './desert.js?v=202612261554';
+import * as BD from './body.js?v=202612261554';
+import * as MT from './mats.js?v=202612261554';
+import * as LM from './landmarks.js?v=202612261554';
 
 const { smooth } = R;
 const V = () => new THREE.Vector3();
@@ -568,10 +568,30 @@ function makeSky() {
         vec3 col = mix(mix(dayH, dayZ, t), mix(ngtH, ngtZ, t), uPhase);
         float sd = max(dot(d, normalize(uSun)), 0.);
         col += (1.-uPhase) * (vec3(1.,.8,.5)*pow(sd, 900.)*4. + vec3(1.,.55,.25)*pow(sd, 12.)*.45);
+        // moln: ett lager stackmoln som driver sakta, belysta från solen och rosa i skymningen
+        float cl = 0.;
+        if (y > 0.0) {
+          vec2 cp = d.xz / (y + 0.06) * 0.55 + vec2(uTime * 0.004, uTime * 0.0015);
+          float f = 0., amp = 0.5; vec2 q = cp;
+          for (int i = 0; i < 5; i++) { f += amp * n(q); q = q * 2.03 + vec2(1.7, 9.2); amp *= 0.5; }
+          float cov = mix(0.5, 0.56, uDes); // färre moln över öknen
+          float c = smoothstep(cov, cov + 0.22, f) * smoothstep(0.0, 0.22, y);
+          if (c > 0.001) {
+            vec2 sq = cp + normalize(uSun.xz + 1e-4) * 0.12; float f2 = 0., a2 = 0.5;
+            for (int i = 0; i < 3; i++) { f2 += a2 * n(sq); sq = sq * 2.03 + vec2(1.7, 9.2); a2 *= 0.5; }
+            float lit = clamp(0.62 + (f - f2) * 3.2, 0.25, 1.15);
+            vec3 cDay = mix(vec3(0.66,0.70,0.78), vec3(1.0,0.98,0.95), lit) + vec3(1.,.75,.45) * pow(sd, 6.) * 0.35;
+            vec3 cDusk = mix(vec3(0.55,0.35,0.42), vec3(1.0,0.62,0.45), lit);
+            vec3 cNgt = mix(vec3(0.03,0.035,0.06), vec3(0.12,0.12,0.16), lit) * (1. + uDes * 0.6);
+            float dusk = smoothstep(0.0, 0.45, uPhase) * (1. - smoothstep(0.55, 0.9, uPhase));
+            vec3 cc = mix(mix(cDay, cDusk, dusk), cNgt, smoothstep(0.5, 0.9, uPhase));
+            cl = c * 0.92; col = mix(col, cc, cl);
+          }
+        }
         // stjärnor
         vec2 sp = vec2(atan(d.z,d.x)*260., d.y*260.);
         float st = step(0.993, h(floor(sp))) * smoothstep(0.32, 0.0, length(fract(sp)-0.5)) * smoothstep(0.02,0.25,y);
-        col += st * uPhase * (0.5+0.5*sin(uTime*3.+h(floor(sp))*40.));
+        col += st * uPhase * (1. - cl) * (0.5+0.5*sin(uTime*3.+h(floor(sp))*40.));
         // norrsken
         if (uDes > 0.5) { float md = max(dot(d, normalize(vec3(-0.55,0.3,0.78))), 0.); col += uPhase * (vec3(1.15,1.1,1.0) * smoothstep(0.99965, 0.99985, md) * 2.2 + vec3(0.35,0.3,0.55) * pow(md, 80.) * 0.3); }
         if (uAur > 0.5 && uPhase > 0.01 && y > 0.02) {
@@ -585,7 +605,7 @@ function makeSky() {
             bands += w * curtain * (0.7 - 0.15*fi);
           }
           vec3 ac = mix(vec3(0.2,1.0,0.55), vec3(0.85,0.3,1.0), smoothstep(0.25,0.45,y));
-          col += ac * bands * uPhase * 0.9;
+          col += ac * bands * uPhase * 0.9 * (1. - cl * 0.7);
         }
         if (uHQ > 0.5) col = pow(max(col, 0.), vec3(1.3)) * 1.12; // mer djup före tonmappningen
         gl_FragColor = vec4(col, 1.);
@@ -651,7 +671,7 @@ export class World {
     const steps = [
       ['Terräng', () => this.buildTerrain()], ['Väg', () => this.buildRoad()], ['Sjöar', () => this.buildWater()],
       ['Skog', () => this.buildForest()], ['Byar', () => this.buildVillages()], ['Djur', () => this.buildAnimals()],
-      ['Publik och valv', () => this.buildSegments()], ...(OK ? [['Pyramider', () => D.pyramids(this)], ['Kanjonbron och klipporna', () => LM.build(this)]] : []), ['Berg', () => this.buildFarMountains()], ['Båtar', () => this.buildBoats()], ['Gräs och blommor', () => this.buildGrass()], ['Snö', () => this.buildSnow()], ['Ljus och reflexer', () => { upgradeMats(this.scene); this.updateEnv(true); }], ['Optimerar', () => this.chunkInstances()],
+      ['Publik och valv', () => this.buildSegments()], ['Skyltar i kurvorna', () => this.buildChevrons()], ...(OK ? [['Pyramider', () => D.pyramids(this)], ['Kanjonbron och klipporna', () => LM.build(this)]] : []), ['Berg', () => this.buildFarMountains()], ['Båtar', () => this.buildBoats()], ['Gräs och blommor', () => this.buildGrass()], ['Snö', () => this.buildSnow()], ['Ljus och reflexer', () => { upgradeMats(this.scene); this.updateEnv(true); }], ['Optimerar', () => this.chunkInstances()],
     ];
     return steps.reduce((p, [name, fn], i) => p.then(() => new Promise(res => { onProgress(name, i / steps.length); setTimeout(() => { fn(); res(); }, 16); })), Promise.resolve());
   }
@@ -1154,6 +1174,92 @@ export class World {
     this.events.push({ s: (R.COWS[0] + 0.05) * R.L, kind: 'cows', name: 'Korna tittar när du susar förbi' });
   }
 
+  // Start och mål: en portal med neonlister som lyser upp i skymningen, rutig startlinje och flaggor.
+  startGantry(title, sub) {
+    const s = 0.5, g = new THREE.Group(), p = R.pos(s, 0), [tx, tz] = R.tangent(s);
+    g.position.copy(p); g.rotation.y = Math.atan2(tx, tz);
+    const [c1, c2] = OK ? [0xff3fa4, 0x35e0ff] : [0x3dffa0, 0xa06bff];
+    const dark = 0x1c2430, W = 13.6, Hh = 7.4;
+    const body = merge([
+      ...[-1, 1].flatMap(sd => [
+        [new THREE.BoxGeometry(1.0, Hh + 1.2, 1.0), dark, M4(sd * W / 2, (Hh + 1.2) / 2, 0)],
+        [new THREE.BoxGeometry(1.5, 0.5, 1.5), 0x3a4452, M4(sd * W / 2, 0.25, 0)],
+        [new THREE.BoxGeometry(1.2, 0.25, 1.2), 0x3a4452, M4(sd * W / 2, Hh + 1.32, 0)],
+      ]),
+      [new THREE.BoxGeometry(W + 1.0, 0.35, 1.1), dark, M4(0, Hh + 1.05, 0)],
+      [new THREE.BoxGeometry(W + 1.0, 0.35, 1.1), dark, M4(0, Hh - 1.25, 0)],
+    ]);
+    const bm = new THREE.Mesh(body, lambertVC); bm.castShadow = true; g.add(bm);
+    const tex = textTexture([title, sub], { w: 1024, h: 150, bg: '#101826', font: 'bold 56px system-ui' });
+    for (const side of [0, 1]) { // läsbar från båda hållen
+      const ban = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.2, 1.95), new THREE.MeshBasicMaterial({ map: tex }));
+      ban.position.set(0, Hh - 0.1, side ? -0.01 : 0.01); ban.rotation.y = side ? 0 : Math.PI; g.add(ban);
+    }
+    // neonlister längs stolparna och över skylten
+    const nA = new THREE.MeshBasicMaterial({ color: c1 }), nB = new THREE.MeshBasicMaterial({ color: c2 });
+    const tube = (w, h, d, x, y, z, m) => { const t = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); t.position.set(x, y, z); t.userData.keepMat = true; g.add(t); };
+    for (const z of [-0.58, 0.58]) {
+      tube(W + 1.0, 0.09, 0.06, 0, Hh + 1.24, z, nA); tube(W + 1.0, 0.09, 0.06, 0, Hh - 1.44, z, nB);
+      for (const sd of [-1, 1]) tube(0.07, Hh + 0.6, 0.07, sd * (W / 2 - 0.52), (Hh + 0.6) / 2 + 0.3, z, sd < 0 ? nA : nB);
+    }
+    this.night.push(ph => { const k = 0.75 + ph * 2.4; nA.color.set(c1).multiplyScalar(k); nB.color.set(c2).multiplyScalar(k); });
+    // rutig start- och mållinje
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32; const x = cv.getContext('2d');
+    for (let i = 0; i < 32; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f4'; x.fillRect(i * 8, j * 8, 8, 8); }
+    const ct = new THREE.CanvasTexture(cv); ct.colorSpace = THREE.SRGBColorSpace; ct.anisotropy = 4;
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 1.3), new THREE.MeshLambertMaterial({ map: ct, polygonOffset: true, polygonOffsetFactor: -4 }));
+    line.rotation.x = -Math.PI / 2; line.position.set(0, 0.04, 0); line.receiveShadow = true; line.userData.keepMat = true; g.add(line);
+    this.scene.add(g);
+    // fjäderflaggor på båda sidor före och efter portalen
+    const fl = [];
+    for (const u of [-34, -22, 22, 34]) for (const sd of [-1, 1]) {
+      const su = ((s + u) % R.L + R.L) % R.L, q = R.pos(su, sd * 8.2), y = OK && R.zoneAt(su).kind === 'city' ? R.elev(su) : terrainHeight(q.x, q.z);
+      const [ax, az] = R.tangent(su), M = new THREE.Matrix4().makeRotationY(Math.atan2(ax, az) + (sd > 0 ? Math.PI : 0) + sd * 0.45); M.setPosition(q.x, y, q.z); fl.push([M, (u > 0) === (sd > 0) ? c1 : c2]); // seglet ut från vägen, vridet mot dig
+    }
+    const fg = new THREE.BufferGeometry(), P = [], C = [], col = new THREE.Color();
+    for (const [M, c] of fl) {
+      col.set(c); const v = new THREE.Vector3(), push = (a, b, z) => { v.set(a, b, z).applyMatrix4(M); P.push(v.x, v.y, v.z); C.push(col.r, col.g, col.b); };
+      for (let k = 0; k < 6; k++) { // seglet: buktigt, smalnar av uppåt
+        const t0 = k / 6, t1 = (k + 1) / 6, y0 = 1.2 + t0 * 3.6, y1 = 1.2 + t1 * 3.6, w0 = 0.95 * Math.sin(0.35 + t0 * 2.4), w1 = 0.95 * Math.sin(0.35 + t1 * 2.4), z0 = Math.sin(t0 * 3) * 0.12, z1 = Math.sin(t1 * 3) * 0.12;
+        push(0, y0, 0); push(w0, y0, z0); push(w1, y1, z1); push(0, y0, 0); push(w1, y1, z1); push(0, y1, 0);
+      }
+    }
+    fg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); fg.computeVertexNormals();
+    const fm = new THREE.Mesh(fg, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); fm.userData.keepMat = true; this.scene.add(fm);
+    const poles = merge(fl.map(([M]) => [new THREE.CylinderGeometry(0.035, 0.05, 4.9, 5), 0xd8dde4, M.clone().multiply(M4(0, 2.45, 0))]));
+    this.scene.add(new THREE.Mesh(poles, lambertVC));
+  }
+
+  // Varningsskyltar med pilar i skarpa kurvor, på kurvans yttersida och vända mot dig.
+  buildChevrons() {
+    const n = Math.floor(R.L / 10), head = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const [tx, tz] = R.tangent(i * 10); head[i] = Math.atan2(tx, tz); }
+    const turn = i => { let d = head[(i + 4) % n] - head[(i - 4 + n) % n]; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d / 80; }; // rad per meter
+    const signs = [[], []]; let lastS = -1e9;
+    for (let i = 0; i < n; i++) {
+      const k = turn(i), s = i * 10; if (Math.abs(k) < 1 / 230 || s - lastS < 22) continue; // radie under 230 m
+      if (OK && (Math.abs(s - CAN.s) < CAN.half + 20 || ['city', 'beach'].includes(R.zoneAt(s).kind))) continue;
+      const sd = k > 0 ? 1 : -1; // yttersidan (vänsterkurva när riktningen vrids mot +x)
+      const q = R.pos(s, sd * 7.4), y = terrainHeight(q.x, q.z); if (y < R.WATER + 0.3 || Math.abs(y - R.elev(s)) > 3) continue;
+      const M = new THREE.Matrix4().makeRotationY(head[i] + Math.PI); M.setPosition(q.x, y, q.z); signs[k > 0 ? 0 : 1].push(M); lastS = s;
+    }
+    if (!signs[0].length && !signs[1].length) return;
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 160; const x = cv.getContext('2d');
+    x.fillStyle = '#ffd21a'; x.fillRect(0, 0, 128, 160); x.fillStyle = '#111'; x.lineWidth = 0;
+    for (const dy of [-34, 34]) { x.beginPath(); x.moveTo(30, 80 + dy - 34); x.lineTo(70, 80 + dy); x.lineTo(30, 80 + dy + 34); x.lineTo(52, 80 + dy + 34); x.lineTo(92, 80 + dy); x.lineTo(52, 80 + dy - 34); x.closePath(); x.fill(); }
+    x.strokeStyle = '#111'; x.lineWidth = 8; x.strokeRect(4, 4, 120, 152);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const post = new THREE.CylinderGeometry(0.05, 0.05, 1.3, 5); post.translate(0, 0.65, 0);
+    for (const [j, list] of signs.entries()) {
+      if (!list.length) continue;
+      const pg = new THREE.PlaneGeometry(0.72, 0.9); pg.translate(0, 1.7, 0.03); if (j === 0) { const uv = pg.attributes.uv; for (let a = 0; a < uv.count; a++) uv.setX(a, 1 - uv.getX(a)); }
+      const pm = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }), list.length);
+      const sm = new THREE.InstancedMesh(post, new THREE.MeshLambertMaterial({ color: 0x9aa1a8 }), list.length);
+      list.forEach((M, i) => { pm.setMatrixAt(i, M); sm.setMatrixAt(i, M); });
+      pm.userData.keepMat = true; this.scene.add(pm, sm);
+    }
+  }
+
   buildSegments() {
     const arch = (s, title, color, sub) => {
       const g = new THREE.Group(); const p = R.pos(s, 0); const [tx, tz] = R.tangent(s);
@@ -1169,7 +1275,7 @@ export class World {
       arch(sg.a, `${sg.name.toUpperCase()}`, sg.color, 'START');
       arch(sg.b, `${sg.name.toUpperCase()}`, sg.color, 'MÅL');
     }
-    arch(0.5, R.ROUTE.name.toUpperCase(), '#20303f', `START / MÅL · ${(R.L / 1000).toFixed(1).replace('.', ',')} KM`);
+    this.startGantry(R.ROUTE.name.toUpperCase(), `START / MÅL · ${(R.L / 1000).toFixed(1).replace('.', ',')} KM`);
     // publik på Vargbergets sista 700 m och vid spurten
     const people = [];
     const rnd = R.rng(606);

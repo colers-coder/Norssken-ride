@@ -165,7 +165,7 @@ function carvedHeads(world) {
 
 // ---------- vägräcken i backen, kanjonen och längs klippkusten ----------
 function guardrails(world) {
-  const C = H.CAN, a = km(9.3), b = km(20.3), posts = [], P = v3(), Q = v3();
+  const C = H.CAN, a = km(10.6), b = km(20.3), posts = [], P = v3(), Q = v3();
   const pos = [], nor = [], col = [], c = new THREE.Color(0xb9c0c8), dk = new THREE.Color(0x7b828c);
   for (const side of [-1, 1]) {
     let prev = null;

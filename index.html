@@ -298,7 +298,7 @@ body.lite .pnl{background:linear-gradient(165deg,rgba(8,15,38,.9),rgba(22,10,46,
   </div>
   <div class="row" style="margin-top:8px">
    <label>Hastighet <select id="spdsrc"><option value="virt">Virtuell (watt + backar)</option><option value="bike">Cykelns egen</option></select></label>
-   <label>Motstånd <select id="ctrlmode"><option value="all">Följ backarna (lugnt) + ERG i passen</option><option value="erg">ERG bara i passen</option><option value="off">Du växlar själv</option></select></label>
+   <label>Motstånd <select id="ctrlmode"><option value="all">Följ backarna med fasta nivåer + ERG i passen</option><option value="sim">Följ backarna med cykelns backsimulering + ERG i passen</option><option value="erg">ERG bara i passen</option><option value="off">Du växlar själv</option></select></label>
    <label>Grafik <select id="quality"><option value="high">Hög (anpassas efter datorn)</option><option value="low">Snabb</option></select></label>
    <label>Energi <input type="number" id="carbs" min="30" max="130"> g kolhydrater/h</label>
    <label>Maxpuls <input type="number" id="maxhr" min="140" max="220"> slag/min</label>
@@ -424,6 +424,6 @@ body.lite .pnl{background:linear-gradient(165deg,rgba(8,15,38,.9),rgba(22,10,46,
 </div>
 
 <div class="overlay hidden" id="prof" style="z-index:30"><div class="card" id="profBody" style="max-width:620px"></div></div>
-<script type="module" src="app.js?v=202612211742"></script>
+<script type="module" src="app.js?v=202612261554"></script>
 </body>
 </html>
