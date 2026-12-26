@@ -126,19 +126,37 @@ function palmGeo({ h = 9, lean = 0.2, fronds = 13, seed = 1, fruit = 'coco', cro
 let PALMS = null;
 function palms() {
   if (PALMS) return PALMS;
+  if (H.SC.ok) { // riktiga palmblad och fotad bark
+    const p = H.SC.palm; return PALMS = { mat: H.SC.leafMat, scan: true, tall: p({ h: 12.5, lean: 0.07, seed: 4, fronds: 30, crown: 1.05 }), bent: p({ h: 9, lean: 0.26, seed: 3, fronds: 28, crown: 1 }), date: p({ h: 7, lean: 0.05, seed: 5, fronds: 34, crown: 1.15, thick: 1.5 }) };
+  }
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   PALMS = { mat, tall: palmGeo({ h: 12.5, lean: 0.12, seed: 4, fronds: 15 }), bent: palmGeo({ h: 9, lean: 0.3, seed: 3 }), date: palmGeo({ h: 6.5, lean: 0.08, seed: 5, fruit: 'date', crown: 1.2 }) };
   return PALMS;
 }
+const leafTint = p => { const k = 0.9 + p[3] * 0.25; return new THREE.Color(k * (0.96 + ((p[3] * 7.1) % 1) * 0.14), k, k * (0.9 + ((p[3] * 3.7) % 1) * 0.1)); };
 const palmTint = p => { const k = 0.86 + p[3] * 0.28; return new THREE.Color(k * (0.98 + ((p[3] * 7.1) % 1) * 0.06), k, k * 0.94); };
-function cactusGeo(seed) {
-  const r = R.rng(seed), gb = new GB(), g1 = C(0x4b7838), g2 = C(0x5a8a44), hh = 3.4 + r() * 2;
-  gb.add(new THREE.CapsuleGeometry(0.32, hh, 4, 10), g1, H.M4(0, hh / 2 + 0.3, 0));
+function cactusGeo(seed) { // pelarkaktus med räfflor, armar som böjer av uppåt och rundade toppar
+  const r = R.rng(seed), gb = new GB(), RB = 11, hi = C(0x7c9a62), lo = C(0x3a5230), dry = C(0x9a8a62), hh = 3.6 + r() * 2.2;
+  const tube = (pts, rad) => { // pts: mittlinje; räfflorna ligger i tvärsnittet
+    const N = pts.length, M = RB * 2, rows = [];
+    let ref = v3(0, 0, 1);
+    for (let i = 0; i < N; i++) {
+      const T = pts[Math.min(N - 1, i + 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize(), X = v3(0, 0, 0).crossVectors(ref, T).normalize(), Z = v3(0, 0, 0).crossVectors(T, X), row = [];
+      for (let k = 0; k <= M; k++) { const a = k / M * Math.PI * 2, rib = k % 2 ? 0.8 : 1.06, d = X.clone().multiplyScalar(Math.cos(a)).addScaledVector(Z, Math.sin(a)), end = i > N - 5 ? T.clone().multiplyScalar((i - N + 5) * 0.32) : v3(0, 0, 0);
+        const t = i / (N - 1); row.push({ p: pts[i].clone().addScaledVector(d, rad(t) * rib), n: d.clone().add(end).normalize(), c: (k % 2 ? lo : hi).clone().lerp(dry, Math.max(0, 0.55 - pts[i].y * 0.7)) }); }
+      rows.push(row);
+    }
+    for (let i = 0; i < N - 1; i++) for (let k = 0; k < M; k++) { const A = rows[i][k], B = rows[i + 1][k], C2 = rows[i + 1][k + 1], D = rows[i][k + 1]; for (const q of [A, B, C2, A, C2, D]) gb.vtx(q.p, q.n, q.c); }
+  };
+  const cap = (R0, t0) => t => R0 * (0.86 + 0.14 * Math.sin(Math.min(1, t * 2.2) * 1.57)) * (t > t0 ? Math.sqrt(Math.max(0.0004, 1 - ((t - t0) / (1 - t0)) ** 2)) : 1);
+  const line = [], n = 14; for (let i = 0; i <= n; i++) { const t = i / n; line.push(v3(Math.sin(t * 2 + seed) * 0.05, -0.2 + (i > n - 4 ? hh - (n - i) ** 2 * 0.045 : (hh - 0.4) * i / (n - 3)), 0)); }
+  tube(line, cap(0.3, 0.8));
   for (const sx of [-1, 1]) {
-    if (r() < 0.2) continue;
-    const y = 1.4 + r() * 1.6, len = 0.6 + r() * 0.3, up = 1 + r() * 1.3;
-    gb.add(new THREE.CapsuleGeometry(0.2, len, 3, 8), g2, H.M4(sx * (0.3 + len / 2), y, 0, 0, 0, Math.PI / 2));
-    gb.add(new THREE.CapsuleGeometry(0.21, up, 3, 8), g2, H.M4(sx * (0.3 + len), y + up / 2, 0));
+    if (r() < 0.25) continue;
+    const y = 1.3 + r() * 1.4, out = 0.62 + r() * 0.25, up = 0.9 + r() * 1.4, arm = [], zz = (r() - 0.5) * 0.4;
+    for (let i = 0; i <= 5; i++) { const a = i / 5 * Math.PI / 2; arm.push(v3(sx * (0.12 + Math.sin(a) * out), y + (1 - Math.cos(a)) * out * 0.7, zz * Math.sin(a))); }
+    for (let i = 1; i <= 6; i++) arm.push(v3(sx * (0.12 + out), y + out * 0.7 + (i > 3 ? up - (6 - i) ** 2 * 0.035 : up * 0.8 * i / 3 * 0.85), zz));
+    tube(arm, cap(0.17, 0.8));
   }
   return gb.build();
 }
@@ -154,17 +172,78 @@ function rockGeo(seed) {
   return gb.build();
 }
 
+// [från km, till km, sida (1 = höger), avstånd från vägen, höjdskala]
+const WALLS = [[1.7, 2.3, 1, 34, 2.3], [3.05, 3.6, -1, 30, 2.4], [4.5, 5.5, 1, 32, 3], [5.0, 5.6, -1, 44, 2.6], [9.2, 9.9, -1, 34, 2.6], [10.2, 11.3, 1, 30, 2.8], [11.5, 12.1, -1, 36, 2.4], [15.4, 16.6, 1, 28, 3], [17.0, 18.3, 1, 26, 3.2], [18.7, 19.6, 1, 32, 2.6]];
+// Öknen med fotoskannade buskar, kokerträd, stenar och klippor
+function scannedDesert(world, hi, dry) {
+  const SC = H.SC, r = R.rng(4711), rk = n => SC.rock(n), pick = (l, k, n) => l.filter((p, i) => i % n === k);
+  const put = (key, h, pts, f, o = {}) => pts.length && world.instanced(SC.plant(key, h, o.planes || 3, o.sway ?? 0.35), SC.leafMat, pts, f, { tint: leafTint, shadow: o.shadow ?? false });
+  const shr = world.scatterNear(hi ? 2600 : 1100, 6, 80, z => ({ desert: 0.9, pyramid: 0.7, canyon: 0.6, cliff: 0.6, oasis: 0.5, beach: 0.05, city: 0.04 })[z.kind] || 0, 64);
+  const isDry = p => { const nr = R.nearest(p[0], p[2], 7); return nr.i >= 0 && dry(R.zoneAt(nr.i * R.STEP)); }, D1 = shr.filter(isDry), D2 = shr.filter(p => !isDry(p));
+  put('rooiA', 0.95, pick(D1, 0, 5), p => 0.6 + p[3] * 0.9); put('rooiB', 1.1, pick(D1, 1, 5), p => 0.6 + p[3] * 0.8); put('searM', 1.7, pick(D1, 2, 5), p => 0.55 + p[3] * 0.8, { shadow: true });
+  put('grassC', 0.75, pick(D1, 3, 5), p => 0.6 + p[3] * 0.8); put('searL', 2.1, pick(D1, 4, 5), p => 0.5 + p[3] * 0.8, { shadow: true });
+  put('othA', 1.7, pick(D2, 0, 2), p => 0.6 + p[3] * 0.7, { shadow: true }); put('othg', 0.8, pick(D2, 1, 2), p => 0.7 + p[3] * 0.7);
+  const q = world.scatter(hi ? 260 : 120, (z, d, y, r) => dry(z) && d > 11 && d < 260 && r() < 0.8, 163);
+  put('quiver1', 5.2, pick(q, 0, 2), p => 0.75 + p[3] * 0.5, { shadow: true, sway: 0.06 }); put('quiver2', 3.2, pick(q, 1, 2), p => 0.75 + p[3] * 0.5, { shadow: true, sway: 0.04 });
+  // stenar: småsten och block vid vägen, stora block längre ut, klipphällar i grupper
+  const sink = (l, k) => l.map(p => [p[0], p[1] - k * (0.5 + p[3]), p[2], p[3], p[4]]), red = p => { const k = 0.92 + ((p[3] * 5.3) % 1) * 0.22; return new THREE.Color(k * 1.36, k * 1.13, k * 0.95); }; // sandsten, varmare än fotot
+  const rocks = world.scatter(hi ? 1500 : 700, (z, d, y, r) => dry(z) && d > 7 && r() < 0.95, 65), kinds = ['boulder_02', 'boulder_03', 'boulder_04', 'boulder_05', 'boulder_06', 'rock_face_01'];
+  kinds.forEach((n, k) => world.instanced(rk(n), SC.rockMat, sink(pick(rocks, k, 6), 0.08), p => [0.9, 0.7, 0.7, 1.2, 1.5, 0.5][k] * (0.35 + Math.pow((p[3] * 9.7) % 1, 2) * 2.6 * H.smooth(8, 45, p[4])), { tint: red }));
+  const out = [], P = v3(0, 0, 0); // hällar: en stor klippa med några block runt om
+  for (let s = 0; s < R.L; s += 105) {
+    if (!dry(R.zoneAt(s)) || r() < 0.25 || (H.CAN && Math.abs(s - H.CAN.s) < 420)) continue; const side = r() < 0.5 ? -1 : 1, off = side * (26 + Math.pow(r(), 1.5) * 150);
+    R.pos(s + r() * 60, off, P); const nr = R.nearest(P.x, P.z, 7); if (nr.d < 24) continue; const y = H.terrainHeight(P.x, P.z, nr); if (y < R.WATER + 2) continue;
+    out.push([P.x, y - 1.2, P.z, r(), nr.d]);
+  }
+  world.instanced(rk('cliff_02'), SC.rockMat, pick(out, 0, 2), p => 0.75 + H.smooth(24, 120, p[4]) * (0.6 + p[3] * 1.2), { tint: red });
+  world.instanced(rk('cliff_01'), SC.rockMat, pick(out, 1, 2), p => 0.9 + H.smooth(24, 120, p[4]) * (1 + p[3] * 1.8), { tint: red });
+  const around2 = []; for (const o of out) for (let i = 0; i < 5; i++) { const a = r() * 6.283, d = 5 + r() * 14, x = o[0] + Math.cos(a) * d, z = o[2] + Math.sin(a) * d, nr = R.nearest(x, z, 7); if (nr.d < 11) continue; around2.push([x, H.terrainHeight(x, z, nr) - 0.25, z, r(), nr.d]); }
+  ['boulder_03', 'boulder_04', 'boulder_06'].forEach((n, k) => world.instanced(rk(n), SC.rockMat, pick(around2, k, 3), p => (k === 2 ? 1.8 : 0.8) * (0.5 + p[3] * 1.3), { tint: red }));
+  // klippväggar av röd sandsten längs vägen: skannade block sida vid sida i tre rader, med rasbrant framför
+  const wall = [[], []], foot = [], big = [], km = k => k / 29.1 * R.L;
+  for (const [a, b, side, o0, hgt] of WALLS) {
+    const len = km(b) - km(a), n = Math.round(len / 24);
+    for (let i = 0; i <= n; i++) for (let row = 0; row < 3; row++) {
+      const t = (i + (row % 2) * 0.5) / n, env = H.smooth(0, 0.2, t) * H.smooth(1, 0.8, t), s = km(a) + t * len; if (t > 1 || (row && env < 0.25)) continue;
+      const off = side * (o0 + 10 * Math.sin(s * 0.021) + 7 * Math.sin(s * 0.057 + 1) + row * 17 + (1 - env) * 22 + r() * 5); R.pos(s, off, P);
+      const nr = R.nearest(P.x, P.z, 7); if (nr.d < o0 * 0.6) continue; const y = H.terrainHeight(P.x, P.z, nr); if (y < R.WATER + 2) continue;
+      const Q = R.pos(s, 0), sc = hgt * (0.45 + 0.55 * env) * (0.8 + r() * 0.45) * (1 + row * 0.42);
+      wall[(i + row) % 3 ? 0 : 1].push([P.x, y - sc * (1.1 + 1.6 * (1 - env)), P.z, r(), nr.d, Math.atan2(Q.x - P.x, Q.z - P.z) + (r() - 0.5) * 0.5, sc]);
+      if (!row) for (let k = 0; k < 3; k++) { const d = side * (Math.abs(off) - 5 - r() * 13), S = s + (r() - 0.5) * 24; R.pos(S, d, P); const n2 = R.nearest(P.x, P.z, 7); if (n2.d > 10) foot.push([P.x, H.terrainHeight(P.x, P.z, n2) - 0.35, P.z, r(), n2.d]); }
+    }
+  }
+  // klippan med de uthuggna jättarna: skannad sandsten i våningar bakom och bredvid huvudena, med stora block vid foten
+  { const p0 = R.pos(km(8.45), 400), y0 = H.terrainHeight(p0.x, p0.z) - 6, q = R.pos(km(7.95), 0), yaw = Math.atan2(q.x - p0.x, q.z - p0.z), c = Math.cos(yaw), sn = Math.sin(yaw), put2 = (l, x, y, z, sc, j) => l.push([p0.x + x * c + z * sn, y0 + y, p0.z - x * sn + z * c, r(), 400, yaw + j, sc]);
+    for (let row = 0; row < 4; row++) for (let x = -205 + row * 14; x <= 205 - row * 14; x += 34) { const nearHead = Math.abs(Math.abs(x) - 45) < 34, sc = 3.6 + r() * 1.3; put2(wall[row % 2], x + (r() - 0.5) * 10, -6 + row * 23 + r() * 5, (nearHead ? -20 : -12) - row * 3 - Math.max(0, Math.abs(x) - 110) * 0.32, row % 2 ? sc * 0.9 : sc, (r() - 0.5) * 0.45); }
+    for (let k = 0; k < 46; k++) { const x = -200 + r() * 400, z = 14 + r() * 46, X = p0.x + x * c + z * sn, Z = p0.z - x * sn + z * c; big.push([X, H.terrainHeight(X, Z) - 1.4, Z, r(), 400]); }
+  }
+  ['boulder_03', 'boulder_04', 'boulder_06'].forEach((n, k) => world.instanced(rk(n), SC.rockMat, pick(big, k, 3), p => (k === 2 ? 14 : 4.6) * (0.45 + p[3] * p[3] * 1.5), { tint: red }));
+  const wo = { yaw: p => p[5], tint: red };
+  world.instanced(rk('cliff_02'), SC.rockMat, wall[0], p => p[6], { ...wo, scale3: (p, k) => [k * 0.95, k * (0.95 + p[3] * 0.5), k] });
+  world.instanced(rk('cliff_01'), SC.rockMat, wall[1], p => p[6] * 1.9, { ...wo, scale3: (p, k) => [k * 1.1, k * (0.8 + p[3] * 0.4), k] });
+  ['boulder_03', 'boulder_04', 'boulder_06', 'boulder_02'].forEach((n, k) => world.instanced(rk(n), SC.rockMat, pick(foot, k, 4), p => (k === 2 ? 2 : 0.9) * (0.4 + Math.pow(p[3], 2) * 2.2), { tint: red }));
+  // stora klippformationer långt ut i öknen
+  const far = [], rf = R.rng(812), B = R.BOUNDS;
+  for (let i = 0; i < (hi ? 900 : 400); i++) {
+    const x = B.x0 - 1500 + rf() * (B.x1 - B.x0 + 3000), z = B.z0 - 1500 + rf() * (B.z1 - B.z0 + 3000);
+    const nr = R.nearest(x, z, 8); if (nr.d < 330 || (nr.i >= 0 && H.ZW.d[nr.i] < 0.25)) continue;
+    const y = H.terrainHeight(x, z, nr); if (y < R.WATER + 1) continue; far.push([x, y - 3, z, rf(), nr.d]);
+  }
+  ['cliff_02', 'cliff_01'].forEach((n, k) => world.instanced(rk(n), SC.rockMat, pick(far, k, 2), p => (k ? 3 : 1.8) * (1 + p[3] * 2.4), { shadow: false, tint: red }));
+}
+
 export function flora(world) {
   const hi = world.quality === 'high', P = palms(), lk = R.LAKES[0];
   const oas = around(lk.x, lk.z, 20, 440, hi ? 560 : 260, 61);
-  world.instanced(P.date, P.mat, oas.filter((p, i) => i % 2 === 0), p => 0.85 + p[3] * 0.5, { tint: palmTint });
-  world.instanced(P.tall, P.mat, oas.filter((p, i) => i % 4 === 1), p => 0.75 + p[3] * 0.4, { tint: palmTint });
-  world.instanced(P.bent, P.mat, oas.filter((p, i) => i % 4 === 3), p => 0.8 + p[3] * 0.4, { tint: palmTint });
+  world.instanced(P.date, P.mat, oas.filter((p, i) => i % 2 === 0), p => 0.85 + p[3] * 0.5, { tint: P.scan ? leafTint : palmTint });
+  world.instanced(P.tall, P.mat, oas.filter((p, i) => i % 4 === 1), p => 0.75 + p[3] * 0.4, { tint: P.scan ? leafTint : palmTint });
+  world.instanced(P.bent, P.mat, oas.filter((p, i) => i % 4 === 3), p => 0.8 + p[3] * 0.4, { tint: P.scan ? leafTint : palmTint });
   const cityP = world.scatter(hi ? 650 : 300, (z, d, y, r) => (z.kind === 'city' || z.kind === 'beach') && d > 14 && d < 300 && r() < 0.7, 62);
-  world.instanced(P.bent, P.mat, cityP, p => 0.8 + p[3] * 0.45, { tint: palmTint });
+  world.instanced(P.bent, P.mat, cityP, p => 0.8 + p[3] * 0.45, { tint: P.scan ? leafTint : palmTint });
   const dry = (z) => z.kind === 'desert' || z.kind === 'pyramid' || z.kind === 'canyon' || z.kind === 'cliff';
   const cac = world.scatter(hi ? 420 : 200, (z, d, y, r) => dry(z) && r() < 0.85, 63);
   [cactusGeo(7), cactusGeo(8)].forEach((g, i) => world.instanced(g, H.lambertVC, cac.filter((p, j) => j % 2 === i), p => 0.7 + p[3] * 0.6, { tint: palmTint }));
+  if (H.SC.ok) scannedDesert(world, hi, dry); else {
   const shr = world.scatterNear(hi ? 2400 : 1000, 6, 70, z => ({ desert: 0.9, pyramid: 0.7, canyon: 0.5, cliff: 0.45, oasis: 0.6, beach: 0.06, city: 0.05 })[z.kind] || 0, 64);
   world.instanced(shrubGeo(91, true), H.lambertVC, shr.filter((p, i) => i % 3), p => 0.5 + p[3] * 0.9, { tint: palmTint, shadow: false });
   world.instanced(shrubGeo(93, false), H.lambertVC, shr.filter((p, i) => !(i % 3)), p => 0.5 + p[3] * 0.8, { tint: palmTint, shadow: false });
@@ -180,6 +259,7 @@ export function flora(world) {
     const y = H.terrainHeight(x, z, nr); if (y < R.WATER + 1) continue; far.push([x, y - 1, z, rf()]);
   }
   world.instanced(rockGeo(37), H.lambertVC, far, p => 3 + p[3] * 9, { shadow: false, tint: palmTint });
+  }
   tumbleweeds(world);
 }
 function tumbleweeds(world) {
@@ -199,48 +279,65 @@ function tumbleweeds(world) {
 }
 
 // ---------- texturer ----------
+const FC = 128, FN = 8; // rutor i fasadbilden: 8 × 8 fönster à 128 px
+let GLD = [0, 0], GLL = [0, 0]; // uv mitt i en ruta som är mörk respektive tänd på natten (till räcken och skyltfönster)
+// Alfakanalen säger vad som är vägg (255, får husets färg) och vad som är fönster (128, behåller sin färg och speglar).
 function facadeTex() {
-  const cell = 64, N = 8, W = cell * N, rr = R.rng(4711), lit = [], lit2 = [];
+  const cell = FC, N = FN, W = cell * N, rr = R.rng(4711), lit = [], lit2 = [];
   for (let i = 0; i < N * N; i++) { lit.push(rr()); lit2.push(rr()); }
-  const grain = (g) => { const img = g.getImageData(0, 0, W, W); for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const k = 0.94 + H.tfbm(x / 32, y / 32, 16, 3) * 0.08 + (H.hash2(x, y) - 0.5) * 0.04; const i = (y * W + x) * 4; img.data[i] *= k; img.data[i + 1] *= k; img.data[i + 2] *= k; } g.putImageData(img, 0, 0); };
-  const hWin = (x0, y0) => [x0 + 9, y0 + 20, 46, 30];
+  const px = (cx, cy, x, y) => [(cx * cell + x) / W, 1 - (cy * cell + y) / W], iD = lit.findIndex(v => v > 0.6), iL = lit.findIndex(v => v < 0.4);
+  GLD = px(iD % N, Math.floor(iD / N), 30, 62); GLL = px(iL % N, Math.floor(iL / N), 88, 62);
+  const grain = H.canvasTex(256, 256, g => { const im = g.createImageData(256, 256); for (let i = 0; i < 65536; i++) { const x = i % 256, y = i >> 8, v = 255 * (0.9 + H.tfbm(x / 32, y / 32, 8, 4) * 0.1 + (H.hash2(x, y) - 0.5) * 0.04); im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; } g.putImageData(im, 0, 0); }).image;
+  const withMask = (g, mask) => { const c = document.createElement('canvas'); c.width = c.height = W; const m = c.getContext('2d', { willReadFrequently: true }); m.fillStyle = '#fff'; m.fillRect(0, 0, W, W); m.fillStyle = '#000'; mask(m);
+    const im = g.getImageData(0, 0, W, W), md = m.getImageData(0, 0, W, W).data; for (let i = 0; i < W * W; i++) im.data[i * 4 + 3] = 128 + (md[i * 4] >> 1); g.putImageData(im, 0, 0); };
+  const each = f => { for (let cy = 0; cy < N; cy++) for (let cx = 0; cx < N; cx++) f(cx * cell, cy * cell, cy * N + cx); };
+  const pane = (g, x, y, w, h, t, q) => { // en ruta: mörkt rum, gardiner eller persienn, spegling och skugga från smygen
+    const gr = g.createLinearGradient(0, y, 0, y + h), k = 0.85 + t * 0.3, c = (r, gg, b) => `rgb(${r * k | 0},${gg * k | 0},${b * k | 0})`; gr.addColorStop(0, c(92, 112, 124)); gr.addColorStop(0.55, c(66, 86, 98)); gr.addColorStop(1, c(48, 62, 72)); g.fillStyle = gr; g.fillRect(x, y, w, h);
+    if (q < 0.55) { const cw = w * (0.16 + q * 0.5); for (const [a, d] of [[x, cw], [x + w - cw * 0.7, cw * 0.7]]) for (let i = 0; i < d; i += 3) { const v = 178 + Math.sin(i * 1.1) * 26 | 0; g.fillStyle = `rgba(${v},${v - 5},${v - 18},0.72)`; g.fillRect(a + i, y, 3, h); } }
+    else if (q > 0.86) for (let i = 0; i < h * 0.55; i += 4) { g.fillStyle = 'rgba(196,192,180,0.8)'; g.fillRect(x, y + i, w, 2.6); }
+    const sh = g.createLinearGradient(0, y, 0, y + 12); sh.addColorStop(0, 'rgba(0,0,0,0.6)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh; g.fillRect(x, y, w, 12);
+  };
+  const HW = [18, 34, 92, 72], TW = [5, 2, 118, 98];
   const hotel = H.canvasTex(W, W, g => {
-    g.fillStyle = '#f3f0e8'; g.fillRect(0, 0, W, W); grain(g);
-    for (let cy = 0; cy < N; cy++) for (let cx = 0; cx < N; cx++) {
-      const x0 = cx * cell, y0 = cy * cell, [gx, gy, gw, gh] = hWin(x0, y0);
-      g.fillStyle = 'rgba(0,0,0,0.13)'; g.fillRect(x0, y0 + 13, cell, 4); g.fillStyle = '#ffffff'; g.fillRect(x0, y0 + 9, cell, 4);
-      const gr = g.createLinearGradient(0, gy, 0, gy + gh); gr.addColorStop(0, '#77a6ba'); gr.addColorStop(0.5, '#3f6a80'); gr.addColorStop(1, '#2a465a'); g.fillStyle = gr; g.fillRect(gx, gy, gw, gh);
-      g.fillStyle = 'rgba(255,255,255,0.2)'; g.beginPath(); g.moveTo(gx, gy); g.lineTo(gx + 16, gy); g.lineTo(gx, gy + 18); g.fill();
-      g.fillStyle = '#fbfbf8'; g.fillRect(gx + gw / 2 - 1, gy, 2, gh); g.fillRect(gx - 2, gy - 2, gw + 4, 2); g.fillRect(gx - 2, gy + gh, gw + 4, 3); g.fillRect(gx - 2, gy, 2, gh); g.fillRect(gx + gw, gy, 2, gh);
-      g.fillStyle = 'rgba(250,250,250,0.95)'; g.fillRect(gx - 4, gy + gh - 9, gw + 8, 2); for (let k = 0; k <= 8; k++) g.fillRect(gx - 4 + k * (gw + 8) / 8, gy + gh - 9, 1.5, 9);
-    }
+    g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, W, W); g.globalCompositeOperation = 'multiply'; for (let i = 0; i < 16; i++) g.drawImage(grain, (i % 4) * 256, (i >> 2) * 256); g.globalCompositeOperation = 'source-over';
+    each((x0, y0, i) => {
+      const [wx, wy, ww, wh] = HW, x = x0 + wx, y = y0 + wy;
+      g.fillStyle = 'rgba(0,0,0,0.10)'; g.fillRect(x0, y0 + 20, cell, 3); g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(x0, y0 + 17, cell, 3);
+      g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x - 5, y + wh + 9, ww + 14, 5); g.fillRect(x + ww + 5, y - 2, 4, wh + 12); // skugga av karmen
+      g.fillStyle = '#eceae4'; g.fillRect(x - 5, y - 5, ww + 10, wh + 10); g.fillStyle = '#fbfaf6'; g.fillRect(x - 8, y + wh + 4, ww + 16, 6);
+      pane(g, x, y, ww / 2 - 2, wh, lit2[i], lit2[(i * 7 + 3) % 64]); pane(g, x + ww / 2 + 2, y, ww / 2 - 2, wh, lit2[i], lit2[(i * 7 + 3) % 64]);
+    });
+    withMask(g, m => each((x0, y0) => m.fillRect(x0 + HW[0] - 5, y0 + HW[1] - 5, HW[2] + 10, HW[3] + 10)));
   });
-  const hotelE = H.canvasTex(W, W, g => {
-    g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
-    for (let cy = 0; cy < N; cy++) for (let cx = 0; cx < N; cx++) {
-      const v = lit[cy * N + cx]; if (v > 0.45) continue; const [gx, gy, gw, gh] = hWin(cx * cell, cy * cell);
-      g.fillStyle = ['#ffd59a', '#ffc2dc', '#fff1cf', '#ffe0b0', '#c9f2ff'][Math.floor(v * 11) % 5]; g.fillRect(gx, gy, gw, gh);
-      g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(gx, gy, gw * (0.2 + ((v * 37) % 1) * 0.4), gh);
-    }
-  });
+  const glow = (cols, th, src, [wx, wy, ww, wh]) => H.canvasTex(W / 2, W / 2, g => { g.scale(0.5, 0.5); g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
+    each((x0, y0, i) => { const v = src[i]; if (v > th) return; g.fillStyle = cols[Math.floor(v * 11) % cols.length]; g.fillRect(x0 + wx, y0 + wy, ww, wh); const gr = g.createLinearGradient(0, y0 + wy, 0, y0 + wy + wh); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.5)'); g.fillStyle = gr; g.fillRect(x0 + wx, y0 + wy, ww, wh); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(x0 + wx, y0 + wy, ww * (0.12 + ((v * 37) % 1) * 0.3), wh); g.fillStyle = '#000'; g.fillRect(x0 + wx + ww / 2 - 2, y0 + wy, 4, wh); }); });
+  const hotelE = glow(['#ffd59a', '#ffc9a8', '#fff1cf', '#ffe0b0', '#d6ecff'], 0.45, lit, HW), towerE = glow(['#ffe2b4', '#d4e4ff', '#ffeccb'], 0.36, lit, TW);
   const tower = H.canvasTex(W, W, g => {
-    g.fillStyle = '#34424f'; g.fillRect(0, 0, W, W);
-    for (let cy = 0; cy < N; cy++) for (let cx = 0; cx < N; cx++) {
-      const x0 = cx * cell, y0 = cy * cell, t = lit2[cy * N + cx], b = [62 + t * 26, 100 + t * 22, 134 + t * 26];
-      const gr = g.createLinearGradient(0, y0 + 2, 0, y0 + 48); gr.addColorStop(0, `rgb(${b.map(v => v + 45 | 0)})`); gr.addColorStop(1, `rgb(${b.map(v => v - 22 | 0)})`);
-      g.fillStyle = gr; g.fillRect(x0 + 3, y0 + 2, 58, 46);
-      g.fillStyle = '#b9c5d0'; g.fillRect(x0, y0, 3, cell); g.fillRect(x0, y0 + 48, cell, 2); g.fillStyle = '#2b3846'; g.fillRect(x0 + 3, y0 + 50, 61, 14);
-    }
-  });
-  const towerE = H.canvasTex(W, W, g => {
-    g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
-    for (let cy = 0; cy < N; cy++) for (let cx = 0; cx < N; cx++) {
-      const v = lit2[cy * N + cx], v2 = lit[cy * N + cx]; if (v2 > 0.36) continue; const x0 = cx * cell, y0 = cy * cell;
-      g.fillStyle = v > 0.5 ? '#d4e4ff' : '#ffe2b4'; g.fillRect(x0 + 3, y0 + 2, 58, 46);
-      g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x0 + 3, y0 + 2, 58 * (0.15 + ((v * 29) % 1) * 0.35), 46);
-    }
+    g.fillStyle = '#e4e4e0'; g.fillRect(0, 0, W, W);
+    each((x0, y0, i) => {
+      const [wx, wy, ww, wh] = TW; pane(g, x0 + wx, y0 + wy, ww, wh, lit2[i], lit2[(i * 5 + 9) % 64]); g.fillStyle = '#8d969d'; g.fillRect(x0 + cell / 2 - 1.5, y0 + wy, 3, wh);
+      g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(x0, y0 + 100, cell, 5); g.fillRect(x0 + 123, y0, 2, cell); g.fillStyle = 'rgba(0,0,0,0.06)'; g.fillRect(x0, y0 + 112, cell, 16);
+    });
+    withMask(g, m => each((x0, y0) => m.fillRect(x0 + TW[0], y0 + TW[1], TW[2], TW[3])));
   });
   return { hotel, hotelE, tower, towerE };
+}
+// Väggen får husets färg, rutorna behåller sin och speglar himlen.
+function glassy(m, key, tintGlass) {
+  const f = m.onBeforeCompile, std = !!m.isMeshStandardMaterial;
+  m.onBeforeCompile = (sh, r) => {
+    if (f) f.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `float wall = clamp(diffuseColor.a * 2.0 - 1.0, 0.0, 1.0), glz = (1.0 - wall) * smoothstep(0.62, 0.3, dot(diffuseColor.rgb, vec3(0.3333)));
+        diffuseColor.a = 1.0; diffuseColor.rgb *= mix(mix(vec3(1.0), vColor, ${tintGlass.toFixed(2)}), vColor, wall);`);
+    if (std) sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.07, glz); metalnessFactor = mix(metalnessFactor, 0.72, glz); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 2.1 + 0.05, glz);');
+  };
+  m.customProgramCacheKey = () => key; m.userData.keepMat = true; return m;
+}
+// Samma som GB, men uppdelad i rutor på 300 m så att bara det som syns ritas.
+class CGB {
+  constructor() { this.m = new Map(); }
+  at(M) { const k = Math.floor(M.elements[12] / 300) + ',' + Math.floor(M.elements[14] / 300); let g = this.m.get(k); if (!g) this.m.set(k, g = new GB(true)); return g; }
+  add(geo, col, M, uvf) { this.at(M).add(geo, col, M, uvf); return this; }
 }
 let SA = null;
 function signAtlas() {
@@ -308,20 +405,45 @@ export function sidewalks(world) {
 export function city(world) {
   const hi = world.quality === 'high', r = R.rng(1301), sc = world.scene, pick = a => a[Math.floor(r() * a.length)];
   const TX = facadeTex(); signAtlas();
-  const gH = new GB(true), gT = new GB(true), gN = new GB(), gS = new GB(true), gB = new GB(), gR = new GB();
+  const gH = new CGB(), gT = new CGB(), gN = new GB(), gS = new GB(true), gB = new GB(), gR = new GB(), gW = new GB(true);
   const T_H = [32, 27.2], T_T = [24, 28.8];
   const boxU = (gb, M, x, y, z, w, h, d, col, T, ou = 0, ov = 0) => gb.add(boxAt(x, y, z, w, h, d), col, M, T ? (i, u, v) => { const f = Math.floor(i / 6); if (f === 2 || f === 3) return [0.004, 0.004]; return [u * (f < 2 ? d : w) / T[0] + ou, v * h / T[1] + ov]; } : null);
   const boxN = (M, x, y, z, w, h, d, col) => gN.add(boxAt(x, y, z, w, h, d), col, M);
-  const wh = C(0xf7f5ef);
-  function hotel(s, side, front, w, d, fl, sign) {
+  const wh = C(0xf4f1ea), glD = () => GLD, glL = () => GLL, cream = C(0xf6efe2);
+  const glass = (gb, M, x, y, z, w, h, d, on) => gb.add(boxAt(x, y, z, w, h, d), 0xffffff, M, on ? glL : glD);
+  // våningsvisa balkonger: platta, räcke av glas eller puts, och skiljeväggar mellan rummen
+  function balconies(gb, M, w, d, fl, f0, fh, style, col) {
+    const D = 1.3, W = w * 0.96, n = Math.max(2, Math.round(W / 8));
+    for (let f = f0; f < fl; f++) {
+      const y = f * fh; boxU(gb, M, 0, y - 0.12, d / 2 + D / 2, W, 0.2, D, wh);
+      if (style === 0) { glass(gb, M, 0, y + 0.12, d / 2 + D - 0.04, W, 0.88, 0.04); boxU(gb, M, 0, y + 1.0, d / 2 + D - 0.04, W, 0.06, 0.08, wh); }
+      else boxU(gb, M, 0, y + 0.08, d / 2 + D - 0.05, W, 0.72, 0.1, style === 1 ? wh : col);
+      for (let k = 0; k <= n; k++) boxU(gb, M, -W / 2 + k * W / n, y + 0.08, d / 2 + D / 2, 0.14, k % n ? fh - 0.4 : 0.95, D * 0.92, wh);
+    }
+  }
+  function hotel(s, side, front, w, d, fl, sign, shops) {
     const off = side * (front + d / 2), M = frame(s, off, side, 0);
     const y = footprint(M, w + 2, d + 2, 11); if (y == null) return false; M.elements[13] = y - 0.6;
-    const h = fl * 3.4, col = C(pick(PASTEL)), acc = C(pick(ACCENT)), ou = Math.floor(r() * 8) / 8, ov = Math.floor(r() * 8) / 8, neon = C(pick(NEON));
+    const h = fl * 3.4, col = C(pick(PASTEL)).lerp(cream, 0.28 + r() * 0.3), acc = C(pick(ACCENT)), ou = Math.floor(r() * 8) / 8, ov = Math.floor(r() * 8) / 8, neon = C(pick(NEON));
     boxU(gH, M, 0, 0, 0, w, h, d, col, T_H, ou, ov);
     boxU(gH, M, 0, h, 0, w + 0.6, 0.9, d + 0.6, wh);
-    for (let f = 1; f < fl; f++) boxU(gH, M, 0, f * 3.4 - 0.62, d / 2 + 0.4, w * 0.985, 0.16, 0.8, wh);
+    const bs = r();
+    if (shops && bs < 0.62) balconies(gH, M, w, d, fl, 1, 3.4, bs < 0.28 ? 0 : bs < 0.45 ? 1 : 2, col);
+    else for (let f = 1; f < fl; f++) boxU(gH, M, 0, f * 3.4 - 0.62, d / 2 + 0.4, w * 0.985, 0.16, 0.8, wh);
+    if (shops) { // skyltfönster och markiser i gatuplan
+      const W = w * 0.94; glass(gH, M, 0, 0.95, d / 2 + 0.05, W, 2.0, 0.16, true); boxU(gH, M, 0, 0.55, d / 2 + 0.06, W, 0.4, 0.22, wh);
+      for (let k = 0, n = Math.round(W / 2.6); k <= n; k++) boxU(gH, M, -W / 2 + k * W / n, 0.6, d / 2 + 0.1, 0.12, 2.4, 0.2, wh);
+      const n = Math.round(W / 0.9), hue = acc.clone().lerp(C(0x7a6a5a), 0.15); if (r() < 0.75) for (let k = 0; k < n; k++) { if (Math.floor(k / 8) % 3 === 2) continue; gH.add(boxAt(0, 0, 0, W / n, 0.05, 1.5, 0.42), k % 2 ? hue : cream, at(M, -W / 2 + (k + 0.5) * W / n, 2.72, d / 2 + 1.55)); }
+    }
     boxU(gH, M, 0, 3.0, d / 2 + 1.5, Math.min(w * 0.5, 10), 0.16, 3.0, acc);
     boxN(M, 0, h + 0.45, d / 2 + 0.32, w + 0.5, 0.14, 0.14, neon);
+    const n2 = C(pick(NEON)), wash = (x, y, W, Hh, z, c) => { const g = new THREE.PlaneGeometry(W, Hh); g.translate(x, y, z); gW.add(g, c, M, (i, u, v) => [u, v]); };
+    if (shops && r() < 0.6) { // neonrör längs våningarna och runt fasaden, med sken på putsen
+      const top = r() < 0.5; for (let f = top ? fl - 1 : 1; f < fl; f++) boxN(M, 0, f * 3.4 + 0.02, d / 2 + 1.36, w * 0.96, 0.09, 0.09, f % 2 ? neon : n2);
+      if (r() < 0.6) for (const sx of [-1, 1]) boxN(M, sx * (w / 2 - 0.1), 3.2, d / 2 + 0.12, 0.12, h - 2.6, 0.12, n2);
+      wash(0, h * 0.62, w * 1.25, h * 1.15, d / 2 + 1.42, neon);
+    }
+    if (shops) { boxN(M, 0, 3.02, d / 2 + 0.95, w * 0.94, 0.1, 0.1, n2); wash(0, 2.6, w * 1.2, 5.2, d / 2 + 2.45, n2); }
     let topY = h + 0.9, tw = 0;
     if (r() < 0.7) { // art deco-torn mitt på fasaden
       tw = Math.min(7, w * 0.28); const th = h + 3 + r() * 5;
@@ -339,12 +461,16 @@ export function city(world) {
     if (sign) { const i = Math.floor(r() * NAMES.length), hq = Math.min(2.8, 1.3 + fl * 0.2); signQuad(gS, M, 0, topY + hq / 2 + 0.15, d / 2 + (tw ? 1.6 : 0.4), hq, i); }
     return true;
   }
-  function tower(x, z, yaw, w, d, h) {
+  function tower(x, z, yaw, w, d, h, style) {
     const M = new THREE.Matrix4().makeRotationY(yaw); M.setPosition(x, 0, z);
     const y = footprint(M, w, d, 24); if (y == null) return false; M.elements[13] = y - 1;
-    const tint = C(pick(GLASS)), ou = Math.floor(r() * 8) / 8, ov = Math.floor(r() * 8) / 8, ty = r();
+    const tint = C(pick(GLASS)), ou = Math.floor(r() * 8) / 8, ov = Math.floor(r() * 8) / 8, ty = style ?? r(), wall = C([0xf3efe6, 0xe6e4de, 0xd9cdb8, 0xc9d0d4, 0xece2d0][Math.floor(r() * 5)]);
     h = Math.round(h / 3.6) * 3.6; let tw = w, td = d;
-    if (ty < 0.4) boxU(gT, M, 0, 0, 0, w, h, d, tint, T_T, ou, ov);
+    if (ty < 0.42) { // bostadstorn: glas bakom ljusa balkongband runt om
+      boxU(gT, M, 0, 0, 0, w, h, d, wall, T_T, ou, ov); const core = r() < 0.5;
+      for (let f = 2; f * 3.6 < h; f++) { const y = f * 3.6; boxU(gT, M, 0, y - 0.32, 0, w + 2.6, 0.36, d + 2.6, wall); glass(gT, M, 0, y + 0.04, d / 2 + 1.24, w + 2.5, 0.95, 0.06); glass(gT, M, 0, y + 0.04, -d / 2 - 1.24, w + 2.5, 0.95, 0.06); if (f % 2) { glass(gT, M, w / 2 + 1.24, y + 0.04, 0, 0.06, 0.95, d + 2.5); glass(gT, M, -w / 2 - 1.24, y + 0.04, 0, 0.06, 0.95, d + 2.5); } }
+      if (core) for (const sx of [-0.27, 0.27]) boxU(gT, M, sx * w, 0, 0, w * 0.13, h + 1.2, d + 3, wall); else boxU(gT, M, 0, 0, 0, w * 0.2, h + 1.6, d + 3.1, wall);
+    }
     else if (ty < 0.78) {
       const h1 = Math.round(h * 0.6 / 3.6) * 3.6, h2 = Math.round(h * 0.25 / 3.6) * 3.6, h3 = h - h1 - h2;
       boxU(gT, M, 0, 0, 0, w, h1, d, tint, T_T, ou, ov); boxU(gT, M, 0, h1, 0, w * 0.78, h2, d * 0.78, tint, T_T, ou, ov); boxU(gT, M, 0, h1 + h2, 0, w * 0.56, h3, d * 0.56, tint, T_T, ou, ov);
@@ -365,22 +491,23 @@ export function city(world) {
     while (s < R.L) {
       if (!inCity(s) || (side < 0 && seaLeft(s))) { s += 12; continue; }
       const w = 16 + r() * 18, d = 13 + r() * 9, k = zoneK(s), fl = 3 + Math.floor(r() * (k === 'city' ? 7 : 5));
-      hotel(s + w / 2, side, 17 + r() * 5, w, d, fl, r() < 0.55);
+      hotel(s + w / 2, side, 17 + r() * 5, w, d, fl, r() < 0.55, true);
       s += w + 4 + r() * 9;
     }
   }
-  // andra raden: lägenhetshus
+  // andra raden: lägenhetshus och höga bostadstorn
+  const towers = [];
   for (const side of [-1, 1]) {
     let s = 0;
     while (s < R.L) {
       if (!inCity(s) || (side < 0 && seaLeft(s))) { s += 14; continue; }
       const w = 18 + r() * 16, d = 15 + r() * 8, fl = 5 + Math.floor(r() * 8);
-      if (r() < 0.8) hotel(s + w / 2, side, 58 + r() * 14, w, d, fl, false);
+      if (zoneK(s) === 'city' && r() < 0.42) { const q = R.pos(s + w / 2, side * (68 + r() * 10)), [tx, tz] = R.tangent(s + w / 2); if (tower(q.x, q.z, Math.atan2(-side * tz, side * tx) + Math.PI / 2, Math.min(w, 26), Math.min(d, 20), 42 + r() * 62, r() < 0.75 ? 0.1 : 0.6)) towers.push({ x: q.x, z: q.z, r: 20 }); }
+      else if (r() < 0.8) hotel(s + w / 2, side, 58 + r() * 14, w, d, fl, false);
       s += w + 7 + r() * 14;
     }
   }
   // skyskrapor, tätast i centrum
-  const towers = [];
   for (const side of [-1, 1]) for (let s = 0; s < R.L; s += 24) {
     if (!inCity(s) || (side < 0 && seaLeft(s))) continue;
     const f = s / R.L, dc = Math.min(Math.abs(f - 0.87), 1 - Math.abs(f - 0.87)), dens = Math.exp(-((dc / 0.05) ** 2));
@@ -400,13 +527,19 @@ export function city(world) {
   }
   // material och nattbelysning
   const mk = (map, emi, std) => H.HQ ? new THREE.MeshStandardMaterial({ map, emissiveMap: emi, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, ...std }) : new THREE.MeshLambertMaterial({ map, emissiveMap: emi, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true });
-  const mH = mk(TX.hotel, TX.hotelE, { roughness: 0.82 }), mT = mk(TX.tower, TX.towerE, { roughness: 0.16, metalness: 0.6, envMapIntensity: 1.3 });
+  const mH = mk(TX.hotel, TX.hotelE, { roughness: 0.82 }), mT = mk(TX.tower, TX.towerE, { roughness: 0.75, envMapIntensity: 1.1 });
   if (H.HQ) H.MT.uvMat(mH, H.MT.L.stucco, new THREE.Vector2(T_H[0], T_H[1]), { far: 260 }); // riktig puts på hotellen (uv × T_H = meter)
+  glassy(mH, 'nr-hotel', 0); glassy(mT, 'nr-tower', 0.5);
+  { const wt = H.canvasTex(64, 64, (g, a, b) => { const im = g.createImageData(a, b); for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) { const x = i / 31.5 - 1, y = j / 31.5 - 1, v = 255 * Math.pow(Math.max(0, 1 - x * x), 1.2) * Math.pow(Math.max(0, 1 - y * y), 1.2), k = (j * a + i) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = v; im.data[k + 3] = 255; } g.putImageData(im, 0, 0); });
+    const wm = new THREE.MeshBasicMaterial({ map: wt, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), w = new THREE.Mesh(gW.build(), wm); w.userData.keepMat = w.userData.glow = true; w.renderOrder = 3; sc.add(w);
+    world.night.push(ph => { wm.color.setScalar(ph * 0.085); w.visible = ph > 0.05; }); }
+  const rH = new THREE.MeshBasicMaterial({ map: TX.hotelE, color: new THREE.Color(1.1, 1.1, 1.1) }), rT = new THREE.MeshBasicMaterial({ map: TX.towerE });
+  for (const [cg, mat] of [[gH, mH], [gT, mT]]) for (const gb of cg.m.values()) { const m = new THREE.Mesh(gb.build(), mat); m.castShadow = H.HQ; m.receiveShadow = true; m.userData.keepMat = true; m.userData.glow = mat === mH ? rH : rT; sc.add(m); }
   const mN = new THREE.MeshBasicMaterial({ vertexColors: true }), mS = new THREE.MeshBasicMaterial({ map: SA.tex, transparent: true, depthWrite: false }), mR = new THREE.MeshBasicMaterial({ vertexColors: true });
-  for (const [gb, mat, shadow] of [[gH, mH, true], [gT, mT, true], [gN, mN, false], [gS, mS, false], [gB, H.lambertVC, true], [gR, mR, false]]) {
-    if (gb.empty) continue; const m = new THREE.Mesh(gb.build(), mat); m.castShadow = shadow && H.HQ; m.receiveShadow = shadow; m.userData.keepMat = mat !== H.lambertVC; sc.add(m);
+  for (const [gb, mat, shadow] of [[gN, mN, false], [gS, mS, false], [gB, H.lambertVC, true], [gR, mR, false]]) {
+    if (gb.empty) continue; const m = new THREE.Mesh(gb.build(), mat); m.castShadow = shadow && H.HQ; m.receiveShadow = shadow; m.userData.keepMat = mat !== H.lambertVC; m.userData.glow = mat === mN || mat === mS; sc.add(m);
   }
-  world.night.push(ph => { mH.emissiveIntensity = ph * 1.25; mT.emissiveIntensity = ph * 1.15; mN.color.setScalar(0.62 + ph * 2.4); mS.color.setScalar(0.9 + ph * 1.8); });
+  world.night.push(ph => { mH.emissiveIntensity = ph * 1.25; mT.emissiveIntensity = ph * 1.15; mN.color.setScalar(0.62 + ph * 1.7); mS.color.setScalar(0.9 + ph * 1.8); });
   world.anim.push(t => { const ph = world.phase || 0, k = 0.5 + 0.5 * Math.sin(t * 1.6); mR.color.setScalar((0.35 + ph * 1.4) * (0.3 + 0.7 * k * k)); }); // varningsljusen på tornen pulserar mjukt i stället för att blinka
   boulevard(world, r);
   beach(world, r);
@@ -426,8 +559,8 @@ function boulevard(world, r) {
     const p = R.pos(s + r() * 2, side * ((prom ? 13.4 : 11) + r() * 0.8)), y = H.terrainHeight(p.x, p.z); if (y < R.WATER + 0.5) continue;
     (r() < 0.6 ? pa : pb).push([p.x, y - 0.1, p.z, r()]);
   }
-  world.instanced(P.tall, P.mat, pa, p => 0.85 + p[3] * 0.3, { tint: palmTint });
-  world.instanced(P.bent, P.mat, pb, p => 0.9 + p[3] * 0.3, { tint: palmTint });
+  world.instanced(P.tall, P.mat, pa, p => 0.85 + p[3] * 0.3, { tint: P.scan ? leafTint : palmTint });
+  world.instanced(P.bent, P.mat, pb, p => 0.9 + p[3] * 0.3, { tint: P.scan ? leafTint : palmTint });
   // gatlyktor med ljuspölar
   const lg = new GB(), grey = C(0x3a3f45);
   lg.add(new THREE.CylinderGeometry(0.07, 0.12, 7.4, 7), grey, H.M4(0, 3.7, 0)).add(new THREE.BoxGeometry(0.08, 0.08, 2.0), grey, H.M4(0, 7.3, 0.95)).add(new THREE.BoxGeometry(0.45, 0.16, 0.85), grey, H.M4(0, 7.32, 1.9));
@@ -438,18 +571,19 @@ function boulevard(world, r) {
     const q = R.pos(s, side * 6.1); pools.push(new THREE.Matrix4().compose(v3(q.x, q.y + 0.22, q.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), v3(1, 1, 1)));
   }
   sc.add(instM(lg.build(), H.lambertVC, lamps));
-  const hm = new THREE.MeshBasicMaterial({ color: 0xfff0c8 }); const hmesh = instM(head, hm, lamps, false); hmesh.userData.keepMat = true; sc.add(hmesh);
-  const ptex = H.canvasTex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,214,150,1)'); gr.addColorStop(0.5, 'rgba(255,190,120,0.45)'); gr.addColorStop(1, 'rgba(255,170,100,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  const hm = new THREE.MeshBasicMaterial({ color: 0xfff0c8 }); const hmesh = instM(head, hm, lamps, false); hmesh.userData.keepMat = hmesh.userData.glow = true; sc.add(hmesh);
+  const ptex = H.canvasTex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,226,184,1)'); gr.addColorStop(0.5, 'rgba(255,208,156,0.4)'); gr.addColorStop(1, 'rgba(255,190,130,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   const pm = new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
   const pmesh = instM(new THREE.PlaneGeometry(11, 11), pm, pools, false); pmesh.receiveShadow = false; pmesh.userData.keepMat = true; pmesh.userData.dynamic = true; sc.add(pmesh);
-  world.night.push(ph => { hm.color.setRGB(1, 0.94, 0.78).multiplyScalar(0.7 + ph * 3.2); pm.opacity = ph * 0.6; pmesh.visible = ph > 0.02; });
+  world.night.push(ph => { hm.color.setRGB(1, 0.94, 0.78).multiplyScalar(0.7 + ph * 3.2); pm.opacity = ph * 0.2; pmesh.visible = ph > 0.02; });
   // parkerade bilar längs kanten
-  const cols = [0xff7eb6, 0x3fd2c7, 0xfff3d6, 0xe8453c, 0x7fb2ff, 0xffd166], lists = cols.map(() => []);
+  const cols = [0xb4bac0, 0xb0121b, 0x1b1d22, 0xe3a90a, 0x7fc4c9, 0x17478f], lists = cols.map(() => []);
   for (const side of [-1, 1]) for (let s = 0; s < R.L; s += 6.5) {
     if (zoneK(s) !== 'city' && !(zoneK(s) === 'beach' && side > 0)) continue; if (r() > 0.2) continue;
     lists[Math.floor(r() * cols.length)].push(frame(s, side * 4.3, side, R.elev(s) + 0.04));
   }
-  cols.forEach((c, i) => lists[i].length && sc.add(instM(i % 2 ? sportsCarGeo(c) : carGeo(c), H.lambertVC, lists[i])));
+  const paint = H.HQ ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 0.3, envMapIntensity: 1.25 }) : H.lambertVC; paint.userData.keep = true;
+  cols.forEach((c, i) => { if (!lists[i].length) return; const m = instM(i === 4 ? carGeo(c) : sportsCarGeo(c), paint, lists[i]); m.userData.keepMat = true; sc.add(m); });
 }
 // Låg, kilformad sportbil (påhittad form) längs lokal x
 // Mjuk bilkaross: tvärsnitt längs bilen (lokal x, fronten mot +x) med rundade sidor och kupé,
@@ -495,7 +629,7 @@ function wheels(gb, xs, z, r = 0.34) {
 function sportsCarGeo(col) {
   const gb = new GB(), sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   loftBody(gb, col, { L: 4.4, W: 0.96, belt: t => 0.56 + 0.2 * sm(1.0, 0.62, t) + 0.04 * sm(0.3, 0.0, t) - 0.02 * sm(0.12, 0, t), roof: t => sm(0.16, 0.36, t) * sm(0.7, 0.52, t), top: t => 1.2 - 0.25 * Math.pow((t - 0.42) / 0.3, 2) });
-  wheels(gb, [-1.38, 1.35], 0.93);
+  wheels(gb, [-1.38, 1.35], 0.8);
   for (const z of [-0.5, 0.5]) gb.add(boxAt(2.08, 0.5, z, 0.14, 0.06, 0.3, 0, 0, -0.35), 0xfff6d8).add(boxAt(-2.18, 0.74, z, 0.06, 0.07, 0.42), 0xff2a2a);
   gb.add(boxAt(-2.05, 0.92, 0, 0.3, 0.05, 1.7), C(col)).add(boxAt(-2.05, 0.84, -0.55, 0.1, 0.14, 0.06), 0x15171b).add(boxAt(-2.05, 0.84, 0.55, 0.1, 0.14, 0.06), 0x15171b); // vinge bak
   return gb.build();
@@ -503,7 +637,7 @@ function sportsCarGeo(col) {
 function carGeo(col) { // klassisk cabriolet med mjuka former, fronten mot +x
   const gb = new GB(), sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   loftBody(gb, col, { L: 4.6, W: 0.92, open: true, belt: t => 0.74 + 0.08 * sm(0.0, 0.25, t) * sm(1, 0.7, t) + 0.06 * sm(0.2, 0, t), roof: t => sm(0.2, 0.3, t) * sm(0.62, 0.55, t), top: t => 0.6 });
-  wheels(gb, [-1.45, 1.4], 0.9);
+  wheels(gb, [-1.45, 1.4], 0.77);
   const seat = C(0xc9a77c), chrome = C(0xd9dde2);
   gb.add(boxAt(0.62, 1.0, 0, 0.04, 0.38, 1.5, 0, 0, 0.45), C(0x9cc0d4)).add(boxAt(-0.15, 0.82, 0, 0.42, 0.4, 1.4), seat).add(boxAt(-0.85, 0.82, 0, 0.42, 0.4, 1.4), seat);
   for (const x of [-2.33, 2.33]) gb.add(boxAt(x, 0.36, 0, 0.1, 0.14, 1.7), chrome);
@@ -627,7 +761,7 @@ function monorail(world) {
     return g.build(); };
   const winMat = new THREE.MeshBasicMaterial({ color: 0x24394a }), winGeo = boxAt(0, 1.2, 0, 2.56, 0.85, 9.6);
   const train = new THREE.Group(), cars = [];
-  for (let k = 0; k < 3; k++) { const g = new THREE.Group(); g.add(new THREE.Mesh(car(k === 0), H.lambertVC)); const wm = new THREE.Mesh(winGeo, winMat); wm.userData.keepMat = true; g.add(wm); g.children[0].castShadow = H.HQ; train.add(g); cars.push(g); }
+  for (let k = 0; k < 3; k++) { const g = new THREE.Group(); g.add(new THREE.Mesh(car(k === 0), H.lambertVC)); const wm = new THREE.Mesh(winGeo, winMat); wm.userData.keepMat = wm.userData.glow = true; g.add(wm); g.children[0].castShadow = H.HQ; train.add(g); cars.push(g); }
   world.scene.add(train); world.monorail = { get s() { return st; } };
   world.night.push(ph => winMat.color.set(0x24394a).lerp(new THREE.Color(0xfff2c8).multiplyScalar(1.6), ph));
   let st = a + 40, dir = 1, wait = 0; const V = 13;
@@ -671,7 +805,7 @@ function stringLights(world) {
   world.scene.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x1a1a1a })));
   const mat = new THREE.MeshBasicMaterial({ color: 0xffffff }), im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 6, 5), mat, pts.length), c = new THREE.Color();
   pts.forEach((p, i) => { im.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y - 0.12, p.z)); im.setColorAt(i, c.set(cols[i % cols.length]).multiplyScalar(2.2)); });
-  im.userData.keepMat = true; world.scene.add(im);
+  im.userData.keepMat = im.userData.glow = true; world.scene.add(im);
 }
 
 // ---------- oasen och ökenmiljön ----------

@@ -132,18 +132,18 @@ function carvedHeads(world) {
   const s = km(8.45), parts = [], L = H.MT.L, stone = 0xc99a6c;
   const p0 = R.pos(s, 400), y0 = H.terrainHeight(p0.x, p0.z) - 6, q = R.pos(km(7.95), 0);
   const yaw = Math.atan2(q.x - p0.x, q.z - p0.z), B = new THREE.Matrix4().compose(v3(p0.x, y0, p0.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), v3(1, 1, 1));
-  const rnd = R.rng(808);
+  const rnd = R.rng(808), zb = H.SC.ok ? -20 : 0; // de skannade klipporna (desert.js) täcker framsidan
   const add = (g, sc = 0.075, nz = 1.3) => { g.applyMatrix4(B); strataColors(g, sc, nz, SANDSTONE); parts.push([g, null, null, L.rock]); };
   // klippväggen bakom huvudena: bred, knölig och lite bakåtlutad, med platt topp
   { const g = new THREE.BoxGeometry(200, 104, 60, 24, 12, 5), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 52, z = p.getZ(i); p.setZ(i, z - y * 0.12 + (z > 0 ? 0 : -6)); } // lutar bakåt
-    const r = rockify(g, 7, 0.045, 3); r.translate(0, 50, -48); add(r); }
+    const r = rockify(g, 7, 0.045, 3); r.translate(0, 50, -48 + zb); add(r); }
   // buttar och en platå runt omkring
   for (const [x, z, rt, rb, h] of [[-128, -62, 34, 50, 92], [130, -58, 38, 54, 98], [-188, -86, 24, 40, 64], [190, -84, 22, 38, 58], [0, -150, 120, 150, 84], [-95, -130, 60, 80, 76], [100, -135, 62, 84, 80]]) {
-    const g = rockify(new THREE.CylinderGeometry(rt, rb, h + 12, 18, 9), Math.min(rt, 26) * 0.32, 0.05, x * 0.1 + z); g.translate(x, (h + 12) / 2 - 12, z); add(g);
+    const g = rockify(new THREE.CylinderGeometry(rt, rb, h + 12, 18, 9), Math.min(rt, 26) * 0.32, 0.05, x * 0.1 + z); g.translate(x, (h + 12) / 2 - 12, z + zb); add(g);
   }
   // rasbranter (stenblock) vid foten
-  for (let k = 0; k < 16; k++) {
+  for (let k = 0; k < (H.SC.ok ? 0 : 16); k++) {
     const x = -175 + k * 23 + (rnd() - 0.5) * 12, r0 = 8 + rnd() * 12, g = rockify(new THREE.IcosahedronGeometry(r0, 2), r0 * 0.35, 0.09, k * 3);
     g.scale(1.3, 0.55, 1); g.translate(x, 0, -10 + (Math.abs(x) < 85 ? -6 : 8) + rnd() * 10); add(g, 0.12, 0.6);
   }

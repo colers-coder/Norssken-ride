@@ -103,12 +103,17 @@ export function terrainMat(mat, layers, far = 170) {
         vec2 vDUv = dwn.y > 0.55 ? vDP.xz : (dwn.x > dwn.z ? vDP.zy : vDP.xy);
         vec2 dgx = dFdx(vDUv), dgy = dFdy(vDUv); vec3 dc = vec3(0.0); vec4 dn = vec4(0.0); float ws = 0.0;
         if (dk > 0.0) {
+          // två skalor av samma foto blandas i mjuka fläckar, så att mönstret inte upprepar sig
+          float mb = smoothstep(0.35, 0.65, 0.5 + 0.28 * sin(vDUv.x * 0.071 + 2.1 * sin(vDUv.y * 0.043)) + 0.28 * sin(vDUv.y * 0.093 + 1.7 * sin(vDUv.x * 0.057)));
+          mb = max(mb, smoothstep(20.0, 80.0, vDZ)); // längre bort bara den stora skalan
           for (int i = 0; i < 4; i++) {
             float w = vSp[i];
             if (w > 0.03) {
-              int Li = int(uTL[i] + 0.5); float t = 1.0 / uTile[Li]; vec3 uvw = vec3(vDUv * t, float(Li));
-              dc += w * textureGrad(uDetC, uvw, dgx * t, dgy * t).rgb / uMean[Li];
-              dn += w * textureGrad(uDetN, uvw, dgx * t, dgy * t); ws += w;
+              int Li = int(uTL[i] + 0.5); float t = 1.0 / uTile[Li], t2 = t * 0.37; vec3 uvw = vec3(vDUv * t, float(Li)), uv2 = vec3(mat2(0.8, 0.6, -0.6, 0.8) * vDUv * t2, float(Li));
+              vec3 c1 = vec3(0.0); vec4 m1 = vec4(0.0); // bara den skala som syns läses
+              if (mb < 0.98) { c1 += (1.0 - mb) * textureGrad(uDetC, uvw, dgx * t, dgy * t).rgb; m1 += (1.0 - mb) * textureGrad(uDetN, uvw, dgx * t, dgy * t); }
+              if (mb > 0.02) { c1 += mb * textureGrad(uDetC, uv2, dgx * t2, dgy * t2).rgb; m1 += mb * textureGrad(uDetN, uv2, dgx * t2, dgy * t2); }
+              float cs = (mb < 0.98 ? 1.0 - mb : 0.0) + (mb > 0.02 ? mb : 0.0); dc += w * c1 / cs / uMean[Li]; dn += w * m1 / cs; ws += w;
             }
           }
           diffuseColor.rgb *= mix(vec3(1.0), dc + vec3(1.0 - ws), dk);
@@ -149,10 +154,11 @@ export function uvMat(mat, layer, rep, { fadeMap = 0, far = 200 } = {}) {
 
 // Vägen: riktig asfalt i 1024 px. Linjer, lagningar och hjulspår kommer från appens egen textur.
 export function roadMat(mat, rep) {
-  mat.userData.U = { uRep: { value: rep }, uWet: { value: 0 } }; // uWet: våt asfalt på natten (0–1)
+  mat.userData.U = { uRep: { value: rep }, uWet: { value: 0 }, uRfT: { value: null }, uRfM: { value: new THREE.Matrix4() } }; // uWet: våt asfalt på natten (0–1)
   return patch(mat, 'nr-det-road', sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vRf; varying vec3 vRw; uniform mat4 uRfM;').replace('#include <project_vertex>', '#include <project_vertex>\nvRw = (modelMatrix * vec4(transformed, 1.0)).xyz; vRf = uRfM * vec4(vRw, 1.0);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + HEAD + 'uniform sampler2D uAsC; uniform sampler2D uAsN; uniform vec3 uAsMean; uniform vec2 uRep; uniform float uWet;')
+      .replace('#include <common>', '#include <common>\n' + HEAD + 'uniform sampler2D uAsC; uniform sampler2D uAsN; uniform vec3 uAsMean; uniform vec2 uRep; uniform float uWet; uniform sampler2D uRfT; varying vec4 vRf; varying vec3 vRw;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 aUv = vMapUv * uRep; vec4 aN = vec4(0.5, 0.5, 0.8, 1.0);
         if (uDetOn > 0.5) { diffuseColor.rgb *= pow(texture(uAsC, aUv).rgb / uAsMean, vec3(1.35)); aN = texture(uAsN, aUv); }`)
@@ -162,7 +168,16 @@ export function roadMat(mat, rep) {
         if (uWet > 0.0) { float pud = smoothstep(0.45, 0.75, aN.b); roughnessFactor = mix(roughnessFactor, mix(0.22, 0.06, pud), uWet); diffuseColor.rgb *= mix(1.0, 0.55, uWet); }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         mat3 aTB = detTBN(-vViewPosition, normal, aUv);
-        if (uDetOn > 0.5) { vec2 xy = (aN.rg * 2.0 - 1.0) * uDetNS * 1.4; normal = normalize(aTB * vec3(xy, sqrt(max(0.001, 1.0 - dot(xy, xy))))); }`);
+        if (uDetOn > 0.5) { vec2 xy = (aN.rg * 2.0 - 1.0) * uDetNS * 1.4; normal = normalize(aTB * vec3(xy, sqrt(max(0.001, 1.0 - dot(xy, xy))))); }`)
+      // speglingen av neon och lampor: utdragen på höjden, krusad av asfaltens korn och starkast i pölarna
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (uWet > 0.0 && vRf.w > 0.0) {
+          vec3 vd = normalize(cameraPosition - vRw); float fr = 0.05 + 0.75 * pow(1.0 - max(vd.y, 0.0), 4.0);
+          float pn = sin(vRw.x * 0.31 + 1.7 * sin(vRw.z * 0.23)) * sin(vRw.z * 0.37 + 1.3 * sin(vRw.x * 0.19)), pool = smoothstep(-0.15, 0.55, pn);
+          vec2 ruv = vRf.xy / vRf.w, rip = (aN.rg - 0.5) * mix(vec2(0.075, 0.12), vec2(0.012, 0.02), pool); float ln = mix(0.06, 0.02, pool); vec3 rf = vec3(0.0); float rw = 0.0;
+          for (int i = -3; i <= 3; i++) { float k = float(i), w = exp(-k * k * 0.16); vec3 q = texture2D(uRfT, ruv + rip + vec2(rip.y * 0.08 * k, k * ln)).rgb; rf += min(q, vec3(4.0)) * w; rw += w; }
+          totalEmissiveRadiance += rf / rw * fr * mix(0.75, 1.25, pool) * uWet;
+        }`);
   });
 }
 

@@ -1,14 +1,14 @@
 // NORRSKEN Ride – logik: Bluetooth (FTMS), pass, fysik, cyklister, segment och händelser.
-import * as Prof from './profile.js?v=202612261916'; // måste vara först: väljer profil för all lagring
-import * as R from './route.js?v=202612261916';
-import { World, makeRider, nameTag, THREE } from './world.js?v=202612261916';
-import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612261916';
-import { PLAN } from './plan.js?v=202612261916';
-import * as Strava from './strava.js?v=202612261916';
-import * as A from './audio.js?v=202612261916';
-import * as Sync from './sync.js?v=202612261916';
-import * as LB from './board.js?v=202612261916';
-import * as Bikes from './bikes.js?v=202612261916';
+import * as Prof from './profile.js?v=202612262147'; // måste vara först: väljer profil för all lagring
+import * as R from './route.js?v=202612262147';
+import { World, makeRider, nameTag, THREE } from './world.js?v=202612262147';
+import { NOSLEEP_MP4 } from './nosleep-media.js?v=202612262147';
+import { PLAN } from './plan.js?v=202612262147';
+import * as Strava from './strava.js?v=202612262147';
+import * as A from './audio.js?v=202612262147';
+import * as Sync from './sync.js?v=202612262147';
+import * as LB from './board.js?v=202612262147';
+import * as Bikes from './bikes.js?v=202612262147';
 
 const $ = id => document.getElementById(id);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1240,7 +1240,9 @@ function resize() {
 addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 300));
 
 let last = now(), acc = 0, hudAcc = 0, T = 0, fpsN = 0, fpsT = 0;
+let fpsNew = 0;
 function loop() {
+  if (fpsNew) { const f = fpsNew; fpsNew = 0; gfxAdapt(f); } // före ritningen: att byta upplösning tömmer bilden, och efteråt blev det en svart ruta
   const t = now(), dt = Math.min(0.1, (t - last) / 1000); last = t; T += dt;
   if (ride.on) {
     if (ride.autoPaused && ride.paused && bikeFresh() && (live.cad > 10 || live.p > 15)) autoResume();
@@ -1277,7 +1279,7 @@ function loop() {
   hudAcc += dt; if (ride.on && hudAcc > 0.15) { hudAcc = 0; hud(); }
   // anpassa grafiken efter datorn
   fpsN++; fpsT += dt;
-  if (fpsT > 2) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; gfxAdapt(fps); }
+  if (fpsT > 2) { const fps = fpsN / fpsT; fpsN = 0; fpsT = 0; fpsNew = fps; }
   requestAnimationFrame(loop);
 }
 
